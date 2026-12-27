@@ -58,14 +58,14 @@ test("rejects malformed atomic integers, invalid decimals and excessive LP amoun
   }), /must be positive/);
 });
 
-test("rejects invalid token identities and values that underflow normalized numbers", () => {
+test("rejects invalid token identities and unrepresentable normalized values", () => {
   assert.throws(() => normalizeStonV1ExpectedLiquidity({
     ...input,
     token1Address: input.token0Address,
   }), /distinct/);
   assert.throws(() => normalizeStonV1ExpectedLiquidity({
     ...input,
-    expectedAmount0Raw: "1",
-    token0Decimals: 30,
+    expectedAmount0Raw: `1${"0".repeat(400)}`,
+    token0Decimals: 9,
   }), /positive finite normalized amount/);
 });
