@@ -1,22 +1,28 @@
 # Engineering status
 
-## Implemented in bootstrap
-- Typed normalized pool snapshot model.
-- Independent fee APR calculation from 24h volume, fee rate, and TVL.
-- Net APR screening deduction for configured IL and exit-cost estimates.
-- Initial risk scoring for stale data, TVL, volume, volatility, and source verification.
-- ENTER / NO_ACTION screening signals; no live order path exists.
+## Implemented
+- Typed normalized pool snapshot model and strict numeric/source validation at ingestion.
+- Fee and reward APR screening explicitly labelled as pre-IL APR.
+- Exact 50/50 constant-product IL scenario formula from relative price ratio, with unit tests.
+- Entry gate unconditionally blocks ENTER signals until position-specific IL, gas, slippage, and exit-cost models are validated.
+- Risk scoring for stale/future data, TVL, volume, volatility, and unknown DEX source.
+- STON.fi raw pool discovery adapter; fee units and provider timestamp must be explicitly resolved before normalization.
 - Paper position ledger interface and in-memory development implementation.
-- Minimal HTTP API: health, dashboard, and authenticated-when-configured snapshot ingestion.
-- Unit tests for core calculations and safety gates.
+- HTTP health, dashboard, and ingestion endpoints; production ingestion fails closed without an API token.
+- Payload size, schema, numeric range, HTTPS source, and in-memory capacity checks.
+- Read-only Telegram Mini App dashboard with TON Connect UI; wallet proof verification is not implemented.
+- GitHub Actions workflow for backend tests/typecheck/build and Mini App build.
 
-## Not implemented yet
-- Verified live DEX adapters and provider schema validation.
-- Persistent database implementation (the current ledger and snapshots are in-memory and reset on restart).
-- Historical data ingestion, backtesting, model training, and calibrated IL model.
-- Telegram Mini App frontend with read-only dashboard and TON Connect public-address display; TON Connect proof verification and bot notifications are not implemented.
-- TGCloud deployment and platform-specific database/scheduler integration.
-- Production authentication, rate limiting, observability, and security review.
+## Not implemented
+- Production-ready DEX ingestion and verified fee/volume semantics for all providers.
+- Durable database and historical snapshot retention.
+- Backtesting, walk-forward validation, calibrated IL forecasts, and strategy training.
+- Position-specific concentrated-liquidity valuation for TONCO.
+- TON Connect proof verification, Telegram bot notifications, and authenticated user sessions.
+- TGCloud deployment, platform database/scheduler integration, monitoring, and security audit.
 
-## Critical modelling caveats
-The current IL deduction is a deliberately crude screening proxy based on supplied volatility, not a validated IL forecast. Fee APR extrapolates one 24h observation over a year and can be badly biased by changing volume/TVL. Signals are research flags only, not investment recommendations. Never enable live transactions based on this bootstrap.
+## Model limitations
+- The displayed pre-IL APR annualizes a single 24h observation and is highly unstable; it is not a forecast.
+- Constant-product IL function is a deterministic historical scenario formula, not a future price predictor and not applicable to stable or concentrated-liquidity pools.
+- No net LP return is emitted until IL, fees/rewards, gas, slippage, and exit costs can be estimated for a specific position and holding horizon.
+- The system remains paper/research only. No transaction execution code is present.
