@@ -358,3 +358,34 @@ test("TON Center provider bounds getter integers to non-negative TVM 257-bit val
     /exceeds the non-negative TVM integer range/,
   );
 });
+
+test("TON Center provider bounds direct expected-liquidity inputs before RPC", async () => {
+  let getterCalls = 0;
+  const fetchImpl: typeof fetch = async (input) => {
+    if (String(input).endsWith("/getMasterchainInfo")) {
+      return response({ last: { seqno: 123456, root_hash: rootHash } });
+    }
+    getterCalls += 1;
+    return response({
+      exit_code: 0,
+      stack: [[ "num", "1" ], [ "num", "1" ]],
+      block_id: {
+        workchain: 0, shard: "0", seqno: 987,
+        root_hash: rootHash, file_hash: fileHash,
+      },
+    });
+  };
+  const provider = createTonCenterStonV1ReadProvider({ fetchImpl });
+  await provider.getMasterchainAnchor();
+  const above256Bits = (1n << 256n).toString();
+  await assert.rejects(
+    provider.getExpectedLiquidity(pool, above256Bits, 123456),
+    /256-bit raw amount limit/,
+  );
+  await assert.rejects(
+    provider.getExpectedLiquidity(pool, "9".repeat(10_000), 123456),
+    /bounded non-negative atomic integer/,
+  );
+  assert.equal(getterCalls, 0);
+});
+
