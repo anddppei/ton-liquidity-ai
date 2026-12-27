@@ -19,7 +19,10 @@ export function isIsoTimestamp(value: string): boolean {
   const year = Number(yearText), month = Number(monthText), day = Number(dayText);
   const hour = Number(hourText), minute = Number(minuteText), second = Number(secondText);
   if (month < 1 || month > 12 || day < 1 || hour > 23 || minute > 59 || second > 59) return false;
-  const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const monthEnd = new Date(0);
+  monthEnd.setUTCFullYear(year, month, 0);
+  monthEnd.setUTCHours(0, 0, 0, 0);
+  const daysInMonth = monthEnd.getUTCDate();
   if (day > daysInMonth) return false;
   if (zone !== "Z") {
     const offsetHour = Number(zone.slice(1, 3));
