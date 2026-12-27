@@ -27,6 +27,8 @@ export function assessPool(pool: PoolSnapshot, config = DEFAULT_DECISION_CONFIG)
     rationale.push("30d volatility is missing or invalid; no new entry is allowed");
   } else if (risk.score > config.maxRiskScore) {
     rationale.push("Risk score exceeds configured entry limit");
+  } else if (pool.poolCurve !== "constant_product") {
+    rationale.push("The active IL model supports only full-range constant-product pools");
   } else if (!ilEstimateAvailable) {
     rationale.push("No validated pool-type-specific IL and exit-cost estimate; entry is blocked");
   } else if (yieldEstimate.aprBeforeIlEstimate >= config.minAprBeforeIl) {
@@ -38,6 +40,7 @@ export function assessPool(pool: PoolSnapshot, config = DEFAULT_DECISION_CONFIG)
 
   return {
     poolId: pool.poolId,
+    poolCurve: pool.poolCurve,
     aprBeforeIlEstimate: yieldEstimate.aprBeforeIlEstimate,
     netAprEstimate: null,
     feeAprEstimate: yieldEstimate.feeAprEstimate,
