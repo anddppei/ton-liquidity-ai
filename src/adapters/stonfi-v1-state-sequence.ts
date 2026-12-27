@@ -61,6 +61,24 @@ export function validateStonV1StateSnapshot(
   if (typeof state.poolAddress !== "string" || !state.poolAddress.trim()) fail(`${label} pool address is empty`);
   canonicalSource(state.source);
   observationTime(state.observedAt, `${label} observedAt`);
+  if (typeof state.protocolFeeAddress !== "string" || !state.protocolFeeAddress.trim()) {
+    fail(`${label} protocol fee address is empty`);
+  }
+  const feeValues = [
+    ["lpFeeRaw", state.lpFeeRaw],
+    ["protocolFeeRaw", state.protocolFeeRaw],
+    ["referralFeeRaw", state.referralFeeRaw],
+  ] as const;
+  for (const [name, raw] of feeValues) {
+    const fee = nonNegativeAtomic(raw, `${label} ${name}`);
+    if (fee > 10_000n) fail(`${label} ${name} exceeds the 10,000 fee divider`);
+  }
+  const expectedLpFeeRate = Number(BigInt(state.lpFeeRaw)) / 10_000;
+  if (!Number.isFinite(state.lpFeeRate) || state.lpFeeRate !== expectedLpFeeRate) {
+    fail(`${label} lpFeeRate does not match lpFeeRaw`);
+  }
+  nonNegativeAtomic(state.collectedProtocolFee0Raw, `${label} collectedProtocolFee0Raw`);
+  nonNegativeAtomic(state.collectedProtocolFee1Raw, `${label} collectedProtocolFee1Raw`);
   if (!state.token0BalanceReconciliation || !state.token1BalanceReconciliation
     || state.token0BalanceReconciliation.status !== "matched"
     || state.token1BalanceReconciliation.status !== "matched") {
