@@ -82,7 +82,11 @@ function validateLeg(name: string, leg: PositionExitLeg): void {
     throw new RangeError(name + ".quote.feeRate must be between 0 and 0.1");
   }
   for (const [field, value] of Object.entries({
-    amountOut: quote.amountOut, spotAmountOut: quote.spotAmountOut, feeAmountIn: quote.feeAmountIn,
+    amountOut: quote.amountOut, reserveInAfter: quote.reserveInAfter, reserveOutAfter: quote.reserveOutAfter,
+    invariantBefore: quote.invariantBefore, invariantAfter: quote.invariantAfter,
+    effectiveExecutionPrice: quote.effectiveExecutionPrice,
+    reserveOutDepletionFraction: quote.reserveOutDepletionFraction,
+    spotAmountOut: quote.spotAmountOut, feeAmountIn: quote.feeAmountIn,
     slippageCostUsd: quote.slippageCostUsd, grossProceedsUsd: quote.grossProceedsUsd,
     gasCostUsd: quote.gasCostUsd, estimatedExitCostUsd: quote.estimatedExitCostUsd,
   })) nonNegative(name + ".quote." + field, value);
@@ -128,7 +132,14 @@ function validateLeg(name: string, leg: PositionExitLeg): void {
   const effectiveInput = quote.amountIn - feeAmountIn;
   const amountOut = quote.reserveOut * effectiveInput / (quote.reserveIn + effectiveInput);
   const noFeeAmountOut = quote.reserveOut * quote.amountIn / (quote.reserveIn + quote.amountIn);
+  const reserveInAfter = quote.reserveIn + quote.amountIn;
+  const reserveOutAfter = quote.reserveOut - amountOut;
+  const invariantBefore = quote.reserveIn * quote.reserveOut;
+  const invariantAfter = reserveInAfter * reserveOutAfter;
   const expected = {
+    reserveInAfter, reserveOutAfter, invariantBefore, invariantAfter,
+    effectiveExecutionPrice: amountOut / quote.amountIn,
+    reserveOutDepletionFraction: amountOut / quote.reserveOut,
     spotAmountOut, feeAmountIn, amountOut,
     curveImpactFraction: 1 - noFeeAmountOut / spotAmountOut,
     feeImpactFraction: 1 - amountOut / noFeeAmountOut,
@@ -139,10 +150,12 @@ function validateLeg(name: string, leg: PositionExitLeg): void {
   };
   const expectedExitCost = expected.slippageCostUsd + quote.gasCostUsd;
   const expectedNet = expected.grossProceedsUsd - expectedExitCost;
-  const fields = ["spotAmountOut", "feeAmountIn", "amountOut", "curveImpactFraction",
+  const fields = ["spotAmountOut", "feeAmountIn", "amountOut", "reserveInAfter", "reserveOutAfter",
+    "invariantBefore", "invariantAfter", "effectiveExecutionPrice", "reserveOutDepletionFraction", "curveImpactFraction",
     "feeImpactFraction", "totalPriceImpactFraction", "reserveShareFraction",
     "slippageCostUsd", "grossProceedsUsd"] as const;
-  if (fields.some((field) => !approximatelyEqual(quote[field], expected[field]))
+  if (reserveOutAfter <= 0 || invariantAfter < invariantBefore - 1e-10 * Math.max(1, invariantBefore)
+    || fields.some((field) => !approximatelyEqual(quote[field], expected[field]))
     || !approximatelyEqual(quote.estimatedExitCostUsd, expectedExitCost)
     || !approximatelyEqual(quote.netProceedsUsd, expectedNet)) {
     throw new RangeError(name + " quote arithmetic is inconsistent with its retained reserve/fee inputs");
