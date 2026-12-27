@@ -19,8 +19,8 @@ test("capital sensitivity keeps valid sizes and blocks sizes above interval TVL"
   assert.equal(report.readyScenarios, 2);
   assert.equal(report.blockedScenarios, 1);
   assert.equal(report.scenarios[0]!.status, "ready");
-  assert.equal(report.scenarios[0]!.minimumTvlAllocationPercent, 1);
-  assert.equal(report.scenarios[0]!.maximumTvlAllocationPercent, 1);
+  assert.equal(report.scenarios[0]!.allocationAtMinimumTvlPercent, 1);
+  assert.equal(report.scenarios[0]!.allocationAtMaximumTvlPercent, 1);
   assert.equal(report.scenarios[2]!.status, "blocked");
   assert.match(report.scenarios[2]!.blockingReason!, /cannot exceed pool TVL/);
   assert.equal(report.scenarios[2]!.result, null);
@@ -31,8 +31,8 @@ test("capital sensitivity uses the lowest and highest TVL across the complete hi
     { ...bar, timestamp: "2026-01-01T00:00:00.000Z", tvlUsd: 20_000 },
     { ...bar, timestamp: "2026-01-02T00:00:00.000Z", tvlUsd: 10_000 },
   ], [1_000]);
-  assert.equal(report.scenarios[0]!.minimumTvlAllocationPercent, 10);
-  assert.equal(report.scenarios[0]!.maximumTvlAllocationPercent, 5);
+  assert.equal(report.scenarios[0]!.allocationAtMinimumTvlPercent, 10);
+  assert.equal(report.scenarios[0]!.allocationAtMaximumTvlPercent, 5);
 });
 
 test("capital sensitivity blocks every size when the shared history is invalid", () => {
