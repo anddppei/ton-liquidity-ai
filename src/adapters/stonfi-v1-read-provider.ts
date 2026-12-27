@@ -157,9 +157,14 @@ export async function readStonV1Redemption(
   if (token0Address === token1Address) {
     throw new RangeError("STON.fi V1 pool token addresses must be distinct");
   }
-  if (!/^(0|[1-9]\d*)$/.test(input.lpTokenAmountRaw)
-    || BigInt(input.lpTokenAmountRaw) <= 0n) {
-    throw new RangeError("lpTokenAmountRaw must be a positive atomic integer string");
+  if (typeof input.lpTokenAmountRaw !== "string"
+    || input.lpTokenAmountRaw.length > 78
+    || !/^[1-9]\d*$/.test(input.lpTokenAmountRaw)) {
+    throw new RangeError("lpTokenAmountRaw must be a bounded positive atomic integer string");
+  }
+  const lpTokenAmount = BigInt(input.lpTokenAmountRaw);
+  if (lpTokenAmount >= (1n << 256n)) {
+    throw new RangeError("lpTokenAmountRaw exceeds the 256-bit raw amount limit");
   }
   const sourceUrl = new URL(provider.source);
   if (sourceUrl.protocol !== "https:" || !sourceUrl.hostname
