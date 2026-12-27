@@ -170,3 +170,10 @@ These checks reduce local corruption and lifecycle races; they do not provide di
 ## Proposed PostgreSQL persistence for STON.fi V1
 
 `docs/postgres-stonfi-v1-state-schema.sql` proposes a history table keyed by pool address and masterchain seqno plus a head pointer with a foreign key to the committed history row. The documented writer protocol takes a transaction-scoped per-pool advisory lock, validates the candidate against the committed head, inserts immutable history, and updates the head in one transaction. Duplicate seqnos (including conflicting roots) fail at the primary key. Retention is separate maintenance and must preserve the head row. This is a schema and transaction contract only: no PostgreSQL driver, credentials, migrations runner, or runtime adapter is configured. Provider-returned state is still not a cryptographic TON proof or reorg/finality guarantee.
+
+
+## One-shot STON.fi V1 observation orchestration
+
+`stonfi-v1-observation-loop.ts` adds `observeStonV1PoolOnce`, a one-shot read → wallet-identity/accounting verification → repository append flow. Provider/read failures return a blocked result at stage `read`; repository validation or persistence failures return a blocked result at stage `persist`. Only a completed repository append returns `accepted: true`, together with the observed masterchain seqno and repository transition metadata. A duplicate or regressing seqno therefore remains a persistence rejection when enforced by the repository.
+
+The function deliberately does not schedule polling, retry stale reads, infer USD metrics, emit ENTER/HOLD/EXIT signals, or authorize transactions. The repository must be scoped to the same pool and remains responsible for durable/ordered transition semantics. The file journal can be injected for local research, but its filesystem and single-writer limitations still apply; this does not connect the flow to a serverless runtime or make provider responses trustless.
