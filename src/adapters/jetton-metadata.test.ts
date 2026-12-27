@@ -36,7 +36,7 @@ test("rejects malformed metadata fields, control characters, and unsupported dec
   assert.throws(() => assessJettonMetadata({ ...candidate, symbol: "BAD\nSYMBOL" }, policy), /symbol/);
   assert.throws(() => assessJettonMetadata({ ...candidate, decimals: 31 }, policy), /decimals/);
   assert.throws(() => assessJettonMetadata({ ...candidate, name: " Example Token" }, policy), /name/);
-  assert.throws(() => assessJettonMetadata({ ...candidate, observedAt: "2026-02-30T12:00:00Z" }, policy), /timestamp/);
+  assert.throws(() => assessJettonMetadata({ ...candidate, observedAt: "2026-02-30T12:00:00Z" }, policy), /calendar date|timestamp/);
 });
 
 test("converts Jetton atomic amounts exactly without floating point", () => {
