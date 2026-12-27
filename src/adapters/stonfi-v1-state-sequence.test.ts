@@ -1,0 +1,117 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { validateStonV1StateTransition } from "./stonfi-v1-state-sequence.js";
+import type { StonV1VerifiedPoolState } from "./stonfi-v1-pool-state.js";
+
+function state(overrides: Partial<StonV1VerifiedPoolState> = {}): StonV1VerifiedPoolState {
+  return {
+    dex: "stonfi",
+    version: "v1",
+    poolAddress: "pool-address",
+    observedAt: "2026-12-27T13:00:00.000Z",
+    source: "https://toncenter.com/api/v2",
+    masterchainAnchor: { seqno: 100, rootHash: "ab".repeat(32) },
+    reserve0Raw: "1000",
+    reserve1Raw: "2000",
+    token0WalletAddress: "wallet-0",
+    token1WalletAddress: "wallet-1",
+    lpFeeRaw: "20",
+    protocolFeeRaw: "5",
+    referralFeeRaw: "3",
+    lpFeeRate: 0.002,
+    protocolFeeAddress: "protocol-wallet",
+    collectedProtocolFee0Raw: "0",
+    collectedProtocolFee1Raw: "0",
+    token0WalletAudit: {
+      walletAddress: "wallet-0", ownerAddress: "pool-address",
+      jettonMasterAddress: "master-0", balanceRaw: "1000",
+    },
+    token1WalletAudit: {
+      walletAddress: "wallet-1", ownerAddress: "pool-address",
+      jettonMasterAddress: "master-1", balanceRaw: "2000",
+    },
+    token0BalanceReconciliation: {
+      status: "matched", reserveRaw: "1000", collectedProtocolFeeRaw: "0",
+      expectedWalletBalanceRaw: "1000", observedWalletBalanceRaw: "1000",
+    },
+    token1BalanceReconciliation: {
+      status: "matched", reserveRaw: "2000", collectedProtocolFeeRaw: "0",
+      expectedWalletBalanceRaw: "2000", observedWalletBalanceRaw: "2000",
+    },
+    ...overrides,
+  };
+}
+
+test("accepts a forward state sequence and reports reserve deltas and seqno gaps", () => {
+  const result = validateStonV1StateTransition(
+    state(),
+    state({
+      observedAt: "2026-12-27T13:00:05.000Z",
+      masterchainAnchor: { seqno: 107, rootHash: "cd".repeat(32) },
+      reserve0Raw: "1250",
+      reserve1Raw: "1800",
+    }),
+  );
+  assert.equal(result.status, "accepted");
+  assert.equal(result.seqnoDelta, 7);
+  assert.equal(result.elapsedMs, 5000);
+  assert.equal(result.reserve0DeltaRaw, "250");
+  assert.equal(result.reserve1DeltaRaw, "-200");
+});
+
+test("rejects duplicate seqno even when root hash matches", () => {
+  assert.throws(() => validateStonV1StateTransition(state(), state({
+    observedAt: "2026-12-27T13:00:01.000Z",
+  })), /duplicate masterchain snapshot/);
+});
+
+test("rejects conflicting roots at one seqno and seqno regression", () => {
+  assert.throws(() => validateStonV1StateTransition(state(), state({
+    observedAt: "2026-12-27T13:00:01.000Z",
+    masterchainAnchor: { seqno: 100, rootHash: "cd".repeat(32) },
+  })), /conflicting masterchain roots/);
+  assert.throws(() => validateStonV1StateTransition(state(), state({
+    observedAt: "2026-12-27T13:00:01.000Z",
+    masterchainAnchor: { seqno: 99, rootHash: "cd".repeat(32) },
+  })), /seqno regressed/);
+});
+
+test("rejects changed pool, provider source, token order and wallet identity", () => {
+  const next = { observedAt: "2026-12-27T13:00:01.000Z", masterchainAnchor: { seqno: 101, rootHash: "cd".repeat(32) } };
+  assert.throws(() => validateStonV1StateTransition(state(), state({ ...next, poolAddress: "other-pool" })), /pool address changed/);
+  assert.throws(() => validateStonV1StateTransition(state(), state({ ...next, source: "https://other.example/rpc" })), /provider source changed/);
+  assert.throws(() => validateStonV1StateTransition(state(), state({
+    ...next,
+    token1WalletAudit: { ...state().token1WalletAudit, jettonMasterAddress: "master-0" },
+  })), /token master identity or token order changed/);
+  assert.throws(() => validateStonV1StateTransition(state(), state({ ...next, token0WalletAddress: "other-wallet" })), /token-wallet identity changed/);
+});
+
+test("rejects unverified wallet reconciliation and non-monotonic timestamps", () => {
+  const next = { masterchainAnchor: { seqno: 101, rootHash: "cd".repeat(32) } };
+  assert.throws(() => validateStonV1StateTransition(state(), state({
+    ...next,
+    observedAt: "2026-12-27T13:00:01.000Z",
+    token0BalanceReconciliation: undefined as never,
+  })), /not reconciled/);
+  assert.throws(() => validateStonV1StateTransition(state(), state({
+    ...next,
+    observedAt: "2026-12-27T12:59:59.000Z",
+  })), /timestamp is not strictly increasing/);
+});
+
+test("normalizes equivalent source URL spelling and rejects malformed timestamps", () => {
+  const result = validateStonV1StateTransition(
+    state(),
+    state({
+      source: "https://toncenter.com/api/v2/",
+      observedAt: "2026-12-27T13:00:01.000Z",
+      masterchainAnchor: { seqno: 101, rootHash: "cd".repeat(32) },
+    }),
+  );
+  assert.equal(result.source, "https://toncenter.com/api/v2/");
+  assert.throws(() => validateStonV1StateTransition(state(), state({
+    observedAt: "not-a-date",
+    masterchainAnchor: { seqno: 101, rootHash: "cd".repeat(32) },
+  })), /timezone-qualified ISO timestamp/);
+});
