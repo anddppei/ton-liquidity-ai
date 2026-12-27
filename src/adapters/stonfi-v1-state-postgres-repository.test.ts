@@ -29,6 +29,7 @@ class MemoryPgPool implements StonV1SqlPool {
   rows: StonV1VerifiedPoolState[] = [];
   head: number | undefined;
   failHeadWrite = false;
+  activeTransactions = 0;
 
   async connect(): Promise<StonV1SqlClient> {
     let backup: { rows: StonV1VerifiedPoolState[]; head: number | undefined } | undefined;
@@ -36,14 +37,17 @@ class MemoryPgPool implements StonV1SqlPool {
       release() {},
       query: async <T extends Record<string, unknown>>(sql: string, values: unknown[] = []) => {
         if (sql === "BEGIN") {
+          this.activeTransactions += 1;
           backup = { rows: structuredClone(this.rows), head: this.head };
           return { rows: [], rowCount: null };
         }
         if (sql === "COMMIT") {
+          this.activeTransactions -= 1;
           backup = undefined;
           return { rows: [], rowCount: null };
         }
         if (sql === "ROLLBACK") {
+          this.activeTransactions -= 1;
           if (backup) { this.rows = backup.rows; this.head = backup.head; }
           backup = undefined;
           return { rows: [], rowCount: null };
@@ -139,6 +143,7 @@ test("treats an exact retry as idempotent and rejects a conflicting payload at t
   const first = state(100, 0, "a");
   await repository.append(first);
   await repository.append(structuredClone(first));
+  assert.equal(pool.activeTransactions, 0, "idempotent retry must commit its read-only transaction");
   assert.equal(pool.rows.length, 1);
   assert.equal(pool.head, 100);
 
