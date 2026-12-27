@@ -219,3 +219,37 @@ test("failed recovery releases the writer lock so a repaired journal can reopen"
   await recovered.close();
 });
 
+
+
+test("reports non-sensitive journal health and capacity before and after recovery", async (t) => {
+  const { path } = await fixture(t);
+  const journal = await FileStonV1StateJournal.open(path, { maxJournalBytes: 10_000 });
+  assert.deepEqual(journal.diagnostics, {
+    status: "open",
+    historySize: 0,
+    journalBytes: 0,
+    maxJournalBytes: 10_000,
+    remainingJournalBytes: 10_000,
+    latestSeqno: null,
+  });
+
+  await journal.append(state(100, 0, "a"));
+  const afterAppend = journal.diagnostics;
+  assert.equal(afterAppend.status, "open");
+  assert.equal(afterAppend.historySize, 1);
+  assert.equal(afterAppend.latestSeqno, 100);
+  assert.ok(afterAppend.journalBytes > 0);
+  assert.equal(afterAppend.remainingJournalBytes, 10_000 - afterAppend.journalBytes);
+  assert.equal("filePath" in afterAppend, false);
+  assert.equal("source" in afterAppend, false);
+
+  await journal.close();
+  assert.equal(journal.diagnostics.status, "closed");
+
+  const recovered = await FileStonV1StateJournal.open(path, { maxJournalBytes: 10_000 });
+  assert.equal(recovered.diagnostics.status, "open");
+  assert.equal(recovered.diagnostics.latestSeqno, 100);
+  assert.equal(recovered.diagnostics.historySize, 1);
+  assert.equal(recovered.diagnostics.journalBytes, afterAppend.journalBytes);
+  await recovered.close();
+});
