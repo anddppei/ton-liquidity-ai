@@ -121,3 +121,7 @@ The output is a valuation result, not a complete `PoolSnapshot`: it intentionall
 `stonfi-v1-fee-apr.ts` joins the already reconciled STON.fi V1 pool state, the USD valuation derived from that exact pool address and token order, and a 24-hour volume consensus for the caller's canonical pool ID. It takes the LP fee rate only from the verified V1 pool state and TVL only from the matching reserve valuation. It deliberately does not assume that a provider pool ID equals an on-chain address. Cross-pool, wrong-DEX, token-order, unreconciled-state, invalid-fee and timestamp mismatches fail closed.
 
 The result remains gross fee APR screening from one trailing 24-hour window annualized by 365. It is not net yield, a forecast, an ENTER signal, or a substitute for position-specific IL, rewards, gas, slippage and exit-cost modeling.
+
+### STON.fi V1 fee APR input consistency
+
+The integrated fee APR helper also re-checks its runtime inputs before annualization: each token wallet audit must match the pool's wallet address and owner; the observed wallet balance must exactly equal reserve plus collected protocol fees; the LP fee fraction must equal the raw on-chain fee divided by 10,000; the valuation TVL must reconcile to its two token amounts and USD marks; and the volume consensus source count/IDs must be internally consistent. These checks protect against hand-assembled or mutated typed objects crossing the integration boundary. They do not authenticate the upstream provider or replace the original resolver/source trust policies.
