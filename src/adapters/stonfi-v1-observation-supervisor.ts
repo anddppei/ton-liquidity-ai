@@ -4,9 +4,9 @@ import type { StonV1ObservationResult } from "./stonfi-v1-observation-loop.js";
 export type StonV1SupervisorStatus = "stopped" | "running" | "stopping";
 
 export interface StonV1ObservationCycle {
-  startedAtMs: number;
-  completedAtMs: number;
-  durationMs: number;
+  startedAtMs: number | null;
+  completedAtMs: number | null;
+  durationMs: number | null;
   observation: StonV1ObservationResult | null;
   health: StonV1ObservationHealth | null;
   status: "healthy" | "degraded";
@@ -64,7 +64,7 @@ export class StonV1ObservationSupervisor {
       cycleInFlight: this.inFlight !== undefined,
       cyclesCompleted: this.cyclesCompleted,
       consecutiveFailures: this.consecutiveFailures,
-      lastCycle: this.lastCycle ? { ...this.lastCycle } : null,
+      lastCycle: this.lastCycle ? structuredClone(this.lastCycle) : null,
     };
   }
 
@@ -110,12 +110,13 @@ export class StonV1ObservationSupervisor {
   }
 
   private async executeCycle(): Promise<StonV1ObservationCycle> {
-    const startedAtMs = this.now();
+    const startedClock = this.now();
+    const startedAtMs = Number.isFinite(startedClock) ? startedClock : null;
     let observation: StonV1ObservationResult | null = null;
     let health: StonV1ObservationHealth | null = null;
     let failureCode: StonV1ObservationCycle["failureCode"] = null;
 
-    if (!Number.isFinite(startedAtMs)) {
+    if (startedAtMs === null) {
       failureCode = "clock_invalid";
     } else {
       try {
@@ -137,12 +138,14 @@ export class StonV1ObservationSupervisor {
       }
     }
 
-    const completedAtMs = this.now();
-    const safeCompletedAtMs = Number.isFinite(completedAtMs) ? completedAtMs : startedAtMs;
+    const completedClock = this.now();
+    const completedAtMs = Number.isFinite(completedClock) ? completedClock : null;
     const cycle: StonV1ObservationCycle = {
       startedAtMs,
-      completedAtMs: safeCompletedAtMs,
-      durationMs: Number.isFinite(startedAtMs) ? Math.max(0, safeCompletedAtMs - startedAtMs) : 0,
+      completedAtMs,
+      durationMs: startedAtMs !== null && completedAtMs !== null
+        ? Math.max(0, completedAtMs - startedAtMs)
+        : null,
       observation,
       health,
       status: failureCode === null ? "healthy" : "degraded",
