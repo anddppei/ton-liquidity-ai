@@ -169,3 +169,10 @@ This is an accounting wrapper over the existing simplified historical model. It 
 The backtest and walk-forward regime evaluator expose the same `feeShareMode` choice so a research run can compare fixed initial-capital allocation with a chronological marked-equity proxy. The walk-forward evaluator calculates the fee-share path over the full canonical source history before attributing only out-of-sample interval PnL; this preserves the state carried into each test window and avoids resetting fee-share capital at fold boundaries. The default remains fixed mode, and the selected mode is included in the backtest result for auditability.
 
 Dynamic mode is a sensitivity assumption, not a more authoritative estimate. In particular, it can overstate fee capture if fees are not reinvested or if the provider's TVL/volume windows are misaligned. Compare both modes, inspect the raw input provenance, and do not treat either result as a live signal.
+
+
+## Fee-share model sensitivity comparison
+
+`compareConstantProductFeeShareModes` runs the same canonical history twice: once with fixed initial-capital allocation and once with dynamic marked-equity allocation. It reports both full backtest results and deltas for terminal LP value, return, fees, drawdown, worst interval PnL, and positive interval rate. `terminalValueSensitivityPercent` expresses the absolute terminal value spread as a percentage of initial capital.
+
+This spread is a model-assumption sensitivity diagnostic only. It is not a confidence interval, statistical error bar, or forecast. If the dynamic mode is blocked by its position-share/TVL guard, the comparison is blocked rather than silently dropping the dynamic result. A large spread means the result depends materially on the reinvestment/share-growth assumption and should be treated as less robust until actual position-level fee accounting is available.
