@@ -133,6 +133,39 @@ export interface StonV1VerifiedTokenWallet {
 export interface StonV1VerifiedPoolState extends StonV1PoolState {
   token0WalletAudit: StonV1VerifiedTokenWallet;
   token1WalletAudit: StonV1VerifiedTokenWallet;
+  token0BalanceReconciliation: StonV1WalletBalanceReconciliation;
+  token1BalanceReconciliation: StonV1WalletBalanceReconciliation;
+}
+
+export interface StonV1WalletBalanceReconciliation {
+  status: "matched";
+  reserveRaw: string;
+  collectedProtocolFeeRaw: string;
+  expectedWalletBalanceRaw: string;
+  observedWalletBalanceRaw: string;
+}
+
+export function reconcileStonV1WalletBalance(input: {
+  reserveRaw: string;
+  collectedProtocolFeeRaw: string;
+  observedWalletBalanceRaw: string;
+}): StonV1WalletBalanceReconciliation {
+  const reserve = positiveAtomic(input.reserveRaw, "reserveRaw");
+  const collected = nonNegativeAtomic(input.collectedProtocolFeeRaw, "collectedProtocolFeeRaw");
+  const observed = nonNegativeAtomic(input.observedWalletBalanceRaw, "observedWalletBalanceRaw");
+  const expected = reserve + collected;
+  if (observed !== expected) {
+    throw new Error(
+      `STON.fi V1 wallet balance mismatch: expected reserve + collected protocol fees (${expected}), observed ${observed}, difference ${observed - expected}`,
+    );
+  }
+  return {
+    status: "matched",
+    reserveRaw: reserve.toString(),
+    collectedProtocolFeeRaw: collected.toString(),
+    expectedWalletBalanceRaw: expected.toString(),
+    observedWalletBalanceRaw: observed.toString(),
+  };
 }
 
 /**
@@ -206,9 +239,24 @@ export async function readVerifiedStonV1PoolState(input: {
       ...(read.executionBlock ? { executionBlock: { ...read.executionBlock } } : {}),
     };
   }
+  const token0WalletAudit = audit("token0", state.token0WalletAddress, expected0, token0Read);
+  const token1WalletAudit = audit("token1", state.token1WalletAddress, expected1, token1Read);
+  // V1 keeps collected protocol fees in the Jetton wallet, outside AMM reserves.
+  const token0BalanceReconciliation = reconcileStonV1WalletBalance({
+    reserveRaw: state.reserve0Raw,
+    collectedProtocolFeeRaw: state.collectedProtocolFee0Raw,
+    observedWalletBalanceRaw: token0WalletAudit.balanceRaw,
+  });
+  const token1BalanceReconciliation = reconcileStonV1WalletBalance({
+    reserveRaw: state.reserve1Raw,
+    collectedProtocolFeeRaw: state.collectedProtocolFee1Raw,
+    observedWalletBalanceRaw: token1WalletAudit.balanceRaw,
+  });
   return {
     ...state,
-    token0WalletAudit: audit("token0", state.token0WalletAddress, expected0, token0Read),
-    token1WalletAudit: audit("token1", state.token1WalletAddress, expected1, token1Read),
+    token0WalletAudit,
+    token1WalletAudit,
+    token0BalanceReconciliation,
+    token1BalanceReconciliation,
   };
 }
