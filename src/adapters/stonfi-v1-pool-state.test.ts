@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readStonV1PoolState, readVerifiedStonV1PoolState, type StonV1PoolStateProvider } from "./stonfi-v1-pool-state.js";
+import { readStonV1PoolState, readVerifiedStonV1PoolState, reconcileStonV1WalletBalance, type StonV1PoolStateProvider } from "./stonfi-v1-pool-state.js";
 
 const anchor = { seqno: 42, rootHash: "ab".repeat(32) };
 const value = {
@@ -96,7 +96,7 @@ test("verifies both pool token wallets against expected masters and pool ownersh
         walletAddress,
         ownerAddress: "pool-address",
         jettonMasterAddress: walletAddress === value.token0WalletAddress ? "master-0" : "master-1",
-        balanceRaw: "5000000",
+        balanceRaw: walletAddress === value.token0WalletAddress ? "1000000" : "2000009",
       },
     }),
   });
@@ -109,6 +109,8 @@ test("verifies both pool token wallets against expected masters and pool ownersh
   });
   assert.equal(result.token0WalletAudit.ownerAddress, "pool-address");
   assert.equal(result.token1WalletAudit.jettonMasterAddress, "master-1");
+  assert.equal(result.token0BalanceReconciliation.expectedWalletBalanceRaw, "1000000");
+  assert.equal(result.token1BalanceReconciliation.expectedWalletBalanceRaw, "2000009");
 });
 
 test("blocks token wallet master mismatch, wrong owner, and mismatched read anchor", async () => {
@@ -157,4 +159,45 @@ test("blocks token wallet master mismatch, wrong owner, and mismatched read anch
     provider: wrongAnchor, poolAddress: "pool-address",
     expectedToken0Master: "master-0", expectedToken1Master: "master-1",
   }), /pinned masterchain anchor/);
+});
+
+
+test("reconciles STON.fi V1 token wallet balance as reserve plus collected protocol fees", () => {
+  const result = reconcileStonV1WalletBalance({
+    reserveRaw: "2000000",
+    collectedProtocolFeeRaw: "9",
+    observedWalletBalanceRaw: "2000009",
+  });
+  assert.equal(result.status, "matched");
+  assert.equal(result.expectedWalletBalanceRaw, "2000009");
+  assert.throws(() => reconcileStonV1WalletBalance({
+    reserveRaw: "2000000",
+    collectedProtocolFeeRaw: "9",
+    observedWalletBalanceRaw: "2000010",
+  }), /wallet balance mismatch/);
+  assert.throws(() => reconcileStonV1WalletBalance({
+    reserveRaw: "2000000",
+    collectedProtocolFeeRaw: "9",
+    observedWalletBalanceRaw: "1999999",
+  }), /wallet balance mismatch/);
+});
+
+test("blocks an otherwise correctly identified STON.fi V1 pool when wallet accounting does not reconcile", async () => {
+  const provider = makeProvider({
+    getLpWalletData: async (walletAddress, seqno) => ({
+      anchor: { ...anchor, seqno },
+      value: {
+        walletAddress,
+        ownerAddress: "pool-address",
+        jettonMasterAddress: walletAddress === value.token0WalletAddress ? "master-0" : "master-1",
+        balanceRaw: walletAddress === value.token0WalletAddress ? "1000001" : "2000009",
+      },
+    }),
+  });
+  await assert.rejects(readVerifiedStonV1PoolState({
+    provider,
+    poolAddress: "pool-address",
+    expectedToken0Master: "master-0",
+    expectedToken1Master: "master-1",
+  }), /wallet balance mismatch/);
 });
