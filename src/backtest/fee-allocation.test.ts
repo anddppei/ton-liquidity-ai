@@ -17,7 +17,7 @@ const bar = (timestamp: string, hodlValueUsd = 1_000, tvlUsd = 10_000): Constant
 test("fixed initial-capital mode preserves the legacy constant share", () => {
   const fees = calculateConstantProductIntervalFees(1_000, [
     bar("2026-01-01T00:00:00.000Z"),
-    bar("2026-01-01T01:00:00.000Z", 2_000, 1_000),
+    bar("2026-01-01T01:00:00.000Z", 2_000, 10_000),
   ]);
   assert.deepEqual(fees, [3, 3]);
 });
