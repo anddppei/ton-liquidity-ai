@@ -50,6 +50,16 @@ test("accepts a forward state sequence and reports reserve deltas and seqno gaps
       masterchainAnchor: { seqno: 107, rootHash: "cd".repeat(32) },
       reserve0Raw: "1250",
       reserve1Raw: "1800",
+      token0WalletAudit: { ...state().token0WalletAudit, balanceRaw: "1250" },
+      token1WalletAudit: { ...state().token1WalletAudit, balanceRaw: "1800" },
+      token0BalanceReconciliation: {
+        status: "matched", reserveRaw: "1250", collectedProtocolFeeRaw: "0",
+        expectedWalletBalanceRaw: "1250", observedWalletBalanceRaw: "1250",
+      },
+      token1BalanceReconciliation: {
+        status: "matched", reserveRaw: "1800", collectedProtocolFeeRaw: "0",
+        expectedWalletBalanceRaw: "1800", observedWalletBalanceRaw: "1800",
+      },
     }),
   );
   assert.equal(result.status, "accepted");
@@ -78,7 +88,12 @@ test("rejects conflicting roots at one seqno and seqno regression", () => {
 
 test("rejects changed pool, provider source, token order and wallet identity", () => {
   const next = { observedAt: "2026-12-27T13:00:01.000Z", masterchainAnchor: { seqno: 101, rootHash: "cd".repeat(32) } };
-  assert.throws(() => validateStonV1StateTransition(state(), state({ ...next, poolAddress: "other-pool" })), /pool address changed/);
+  assert.throws(() => validateStonV1StateTransition(state(), state({
+    ...next,
+    poolAddress: "other-pool",
+    token0WalletAudit: { ...state().token0WalletAudit, ownerAddress: "other-pool" },
+    token1WalletAudit: { ...state().token1WalletAudit, ownerAddress: "other-pool" },
+  })), /pool address changed/);
   assert.throws(() => validateStonV1StateTransition(state(), state({ ...next, source: "https://other.example/rpc" })), /provider source changed/);
   assert.throws(() => validateStonV1StateTransition(state(), state({
     ...next,
