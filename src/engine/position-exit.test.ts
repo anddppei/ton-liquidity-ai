@@ -283,3 +283,37 @@ test("rejects tampered post-swap reserve and invariant diagnostics", () => {
     }), /quote arithmetic is inconsistent/);
   }
 });
+
+
+test("uses relative tolerances for tiny normalized reserve amounts", () => {
+  const makeTinyLeg = (token: string, amount: number): PositionExitLeg => ({
+    token,
+    settlementAsset: "USDT",
+    redeemedAmount: amount,
+    quote: quoteConstantProductExit({
+      dex: "stonfi",
+      poolId: token.toLowerCase() + "-usdt-pool",
+      tokenIn: token,
+      tokenOut: "USDT",
+      amountIn: amount,
+      reserveIn: 1e-12,
+      reserveOut: 1e-12,
+      feeRate: 0.003,
+      tokenOutPriceUsd: 1,
+      observedAt: new Date(nowMs).toISOString(),
+      priceObservedAt: new Date(nowMs).toISOString(),
+      source: "https://provider.example/pool",
+      priceSource: "https://oracle.example/price",
+    }, policy, 0),
+  });
+  const token0 = makeTinyLeg("TINY0", 1e-15);
+  const token1 = makeTinyLeg("TINY1", 1e-15);
+  assert.throws(() => assessConstantProductPositionExit({
+    token0: { ...token0, quote: {
+      ...token0.quote,
+      reserveOutAfter: token0.quote.reserveOutAfter * 1.1,
+    } },
+    token1,
+    initialCostBasisUsd: 1e-12,
+  }), /quote arithmetic is inconsistent/);
+});
