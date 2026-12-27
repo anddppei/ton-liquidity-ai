@@ -124,3 +124,45 @@ test("rejects invalid limits and journal capacity without mutating state", async
   assert.equal(journal.size, 0);
   await journal.close();
 });
+
+test("snapshots caller input before the queued append can observe later mutation", async (t) => {
+  const { path } = await fixture(t);
+  const journal = await FileStonV1StateJournal.open(path);
+  const input = state(100, 0, "a");
+  const pending = journal.append(input);
+  input.reserve0Raw = "9999";
+  await pending;
+  assert.equal(journal.latest()?.reserve0Raw, "1000");
+  await journal.close();
+});
+
+test("close rejects new appends while draining operations already accepted", async (t) => {
+  const { path } = await fixture(t);
+  const journal = await FileStonV1StateJournal.open(path);
+  const accepted = journal.append(state(100, 0, "a"));
+  const closing = journal.close();
+  await assert.rejects(journal.append(state(101, 1, "b")), /closing or closed/);
+  await accepted;
+  await closing;
+  assert.equal(journal.size, 1);
+  await assert.rejects(journal.append(state(101, 1, "b")), /closing or closed/);
+});
+
+test("write failure faults the instance and prevents further mutation", async (t) => {
+  const { path } = await fixture(t);
+  const journal = await FileStonV1StateJournal.open(path);
+  await journal.append(state(100, 0, "a"));
+  await rm(path);
+  const { mkdir } = await import("node:fs/promises");
+  await mkdir(path);
+  await assert.rejects(journal.append(state(101, 1, "b")), /write\/sync failed/);
+  await assert.rejects(journal.append(state(102, 2, "c")), /instance is faulted/);
+  assert.equal(journal.size, 1);
+  await journal.close();
+});
+
+test("rejects invalid UTF-8 rather than decoding replacement characters", async (t) => {
+  const { path } = await fixture(t);
+  await writeFile(path, Buffer.from([0xff, 0xfe, 0xfd]));
+  await assert.rejects(FileStonV1StateJournal.open(path), /invalid UTF-8/);
+});
