@@ -22,6 +22,11 @@ test("decision never enters on stale data", () => {
   const result = assessPool({ ...freshPool, observedAt: new Date(Date.now() - 60 * 60_000).toISOString() });
   assert.equal(result.signal, "NO_ACTION");
 });
+test("decision never enters when 30d volatility is missing", () => {
+  const { volatility30d: _removed, ...withoutVolatility } = freshPool;
+  const result = assessPool(withoutVolatility);
+  assert.equal(result.signal, "NO_ACTION");
+});
 test("paper PnL includes fees/rewards and exit costs", () => {
   const p = markToMarket({
     id: "p1", poolId: "pool", openedAt: new Date().toISOString(), entryValueUsd: 100,
