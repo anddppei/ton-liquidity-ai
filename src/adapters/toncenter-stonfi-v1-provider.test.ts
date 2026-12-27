@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { Address, beginCell } from "@ton/core";
 import { readStonV1Redemption } from "./stonfi-v1-read-provider.js";
 import { createTonCenterStonV1ReadProvider } from "./toncenter-stonfi-v1-provider.js";
+import { readStonV1PoolState } from "./stonfi-v1-pool-state.js";
 
 const owner = Address.parse(`0:${"11".repeat(32)}`).toRawString();
 const pool = Address.parse(`0:${"22".repeat(32)}`).toRawString();
@@ -55,6 +56,17 @@ function mockFetch(calls: Array<{ url: string; init?: RequestInit }> = []): type
       file_hash: fileHash,
     };
     switch (body.method) {
+      case "get_pool_data":
+        return response({
+          exit_code: 0,
+          stack: [
+            ["num", "9000000000"], ["num", "12000000000"],
+            addressSlice(token0), addressSlice(token1),
+            ["num", "20"], ["num", "5"], ["num", "3"],
+            addressSlice(owner), ["num", "100"], ["num", "200"],
+          ],
+          block_id,
+        });
       case "get_wallet_address":
         assert.deepEqual(body.stack[0]?.[0], "slice");
         return response({
@@ -187,4 +199,28 @@ test("TON Center provider rejects malformed stack entries and invalid configurat
     baseUrl: "http://toncenter.com/api/v2",
   }), /HTTPS/);
   assert.throws(() => createTonCenterStonV1ReadProvider({ timeoutMs: 99 }), /timeoutMs/);
+});
+
+
+test("TON Center provider reads pinned STON.fi V1 reserves and separates LP fee from protocol fees", async () => {
+  const calls: Array<{ url: string; init?: RequestInit }> = [];
+  const provider = createTonCenterStonV1ReadProvider({ fetchImpl: mockFetch(calls) });
+  const state = await readStonV1PoolState({
+    provider,
+    poolAddress: pool,
+    now: () => Date.parse("2026-12-27T13:00:00.000Z"),
+  });
+  assert.equal(state.reserve0Raw, "9000000000");
+  assert.equal(state.reserve1Raw, "12000000000");
+  assert.equal(state.lpFeeRaw, "20");
+  assert.equal(state.protocolFeeRaw, "5");
+  assert.equal(state.referralFeeRaw, "3");
+  assert.equal(state.lpFeeRate, 0.002);
+  assert.equal(state.masterchainAnchor.seqno, 123456);
+  assert.ok(state.executionBlock);
+  const getter = calls.find((call) => call.url.endsWith("/runGetMethod"));
+  assert.ok(getter);
+  const body = JSON.parse(String(getter.init?.body)) as { method: string; seqno: number };
+  assert.equal(body.method, "get_pool_data");
+  assert.equal(body.seqno, 123456);
 });
