@@ -195,3 +195,12 @@ The result explicitly labels coverage as `retained_window_only`: a bounded journ
 The health assessment also rejects timezone-less or impossible calendar timestamps and mixed pool/version/provider-source identities inside one retained window. This is defensive monitoring validation; it does not replace repository-level state validation.
 
 The health assessment additionally parses provider sources as URLs, requires HTTPS and a hostname, and rejects embedded credentials. Malformed source identifiers are classified as invalid retained data rather than being surfaced as trusted provenance.
+
+
+## STON.fi V1 observation supervisor
+
+`stonfi-v1-observation-supervisor.ts` adds process-local fixed-delay orchestration around the existing one-shot observer and retained-history health check. It starts with an immediate cycle, waits for each observation plus health assessment to finish before scheduling the next cycle, and coalesces concurrent manual cycle requests onto the same in-flight promise. Repeated `start()` calls are idempotent; `stop()` cancels future scheduling and waits for the active cycle to finish. Diagnostics expose only lifecycle state, cycle counts, failure streak, and the last sanitized cycle result.
+
+A cycle is healthy only when the observation was accepted and retained history is `fresh_contiguous`. Rejected reads/writes, stale/no data, invalid history, sequence gaps, invalid clocks, or health-check errors are degraded. Exception text is never retained, preventing accidental leakage of credential-bearing provider URLs. The cadence is fixed-delay rather than fixed-rate, so slow RPC or persistence work cannot overlap or cause catch-up bursts.
+
+This supervisor is deliberately not a durable scheduler, distributed lease, process watchdog, retry engine, or cloud deployment. It does not cancel a provider call that is already in progress; stop waits for that call and its health check to settle. A process restart loses scheduler counters and cadence, while the append-only journal remains the separate recovery source. No signal from this supervisor authorizes ENTER/EXIT or real transactions.
