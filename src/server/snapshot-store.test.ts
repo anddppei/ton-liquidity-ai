@@ -33,6 +33,20 @@ test("enforces capacity for new pools but permits updates to tracked pools", () 
   assert.equal(store.size, 1);
 });
 
+test("rejects mismatched storage keys without changing state", () => {
+  const store = new InMemorySnapshotStore();
+  assert.throws(() => store.set("wrong-key", snapshot("2026-12-27T12:00:00Z")), /must match/);
+  assert.equal(store.size, 0);
+});
+
+test("rejects invalid capacity configuration before mutation", () => {
+  const store = new InMemorySnapshotStore();
+  for (const limit of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+    assert.throws(() => acceptSnapshot(snapshot("2026-12-27T12:00:00Z"), store, limit), RangeError);
+    assert.equal(store.size, 0);
+  }
+});
+
 test("isolates stored snapshots from caller mutations", () => {
   const store = new InMemorySnapshotStore();
   const original = snapshot("2026-12-27T12:00:00Z");
