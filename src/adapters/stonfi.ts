@@ -13,6 +13,19 @@ export interface StonPoolRecord {
 
 export interface StonPoolResponse { pool_list: StonPoolRecord[] }
 
+function isStonPoolRecord(value: unknown): value is StonPoolRecord {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const pool = value as Record<string, unknown>;
+  return typeof pool.address === "string" && pool.address.length > 0
+    && typeof pool.token0_address === "string" && pool.token0_address.length > 0
+    && typeof pool.token1_address === "string" && pool.token1_address.length > 0
+    && typeof pool.lp_fee === "string"
+    && (typeof pool.lp_total_supply_usd === "string" || pool.lp_total_supply_usd === null)
+    && (typeof pool.volume_24h_usd === "string" || pool.volume_24h_usd === null)
+    && pool.deprecated === false
+    && (pool.is_locked === undefined || pool.is_locked === null || typeof pool.is_locked === "boolean");
+}
+
 /** Fetch raw pool metadata from the official STON.fi REST API. */
 export async function fetchStonPools(fetcher: typeof fetch = fetch): Promise<StonPoolRecord[]> {
   const response = await fetcher("https://api.ston.fi/v1/pools", {
@@ -24,11 +37,8 @@ export async function fetchStonPools(fetcher: typeof fetch = fetch): Promise<Sto
   if (!body || typeof body !== "object" || !Array.isArray((body as Record<string, unknown>).pool_list)) {
     throw new Error("STON.fi response does not match expected pool_list schema");
   }
-  return (body as StonPoolResponse).pool_list.filter((pool) =>
-    typeof pool.address === "string" && typeof pool.token0_address === "string"
-    && typeof pool.token1_address === "string" && typeof pool.lp_fee === "string"
-    && !pool.deprecated && pool.is_locked !== true
-  );
+  return (body as { pool_list: unknown[] }).pool_list.filter(isStonPoolRecord)
+    .filter((pool) => pool.is_locked !== true);
 }
 
 /**
