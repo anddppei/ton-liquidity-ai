@@ -51,3 +51,11 @@ test("rejects non-finite summary arithmetic", () => {
     ...backtest, initialCapitalUsd: Number.MAX_VALUE,
   }, Number.MAX_VALUE), /overflowed/);
 });
+
+
+test("rejects tampered backtest final-value arithmetic", () => {
+  const backtest = backtestConstantProduct(1_000, [bar], 0.2);
+  assert.throws(() => summarizePositionEconomics({
+    ...backtest, finalLpValueUsd: backtest.finalLpValueUsd + 1,
+  }, 0), /arithmetic is inconsistent/);
+});
