@@ -86,3 +86,10 @@ Both token sides are checked using exact integer arithmetic. Any excess or defic
 
 
 The HTTP boundary also requires an explicit JSON media type (`application/json` or `application/*+json`), allowing normal charset parameters but rejecting HTML/text responses before JSON parsing. This prevents a proxy/error page from being treated as an API payload.
+
+
+## Jetton metadata trust boundary
+
+`jetton-metadata.ts` validates metadata supplied by a configured trusted resolver: exact expected master address, resolver allowlist, bounded name/symbol, decimals from 0 through 30, and timezone-qualified freshness. It does not fetch arbitrary TEP-64 content URIs, follow metadata URLs, or claim cryptographic/on-chain verification. The resolver is responsible for independently validating the token's metadata source and any on-chain content commitment. Unknown resolver, mismatched master, stale/future metadata, or malformed fields must block valuation.
+
+`jettonAtomicToDecimal` converts raw atomic amounts to exact decimal strings using `BigInt`; it does not use floating-point arithmetic or round. Keep amounts as decimal strings through valuation/ledger boundaries where possible. Do not silently coerce them to JavaScript `number`.
