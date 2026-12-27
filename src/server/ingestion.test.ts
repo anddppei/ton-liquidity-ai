@@ -1,0 +1,17 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { isNewerSnapshot } from "./ingestion.js";
+
+test("accepts the first observation for a pool", () => {
+  assert.equal(isNewerSnapshot("2026-12-27T12:00:00Z", undefined), true);
+});
+test("accepts only strictly newer observations", () => {
+  const current = "2026-12-27T12:00:00Z";
+  assert.equal(isNewerSnapshot("2026-12-27T12:00:01Z", current), true);
+  assert.equal(isNewerSnapshot(current, current), false);
+  assert.equal(isNewerSnapshot("2026-12-27T11:59:59Z", current), false);
+});
+test("rejects invalid timestamps", () => {
+  assert.equal(isNewerSnapshot("not-a-date", "2026-12-27T12:00:00Z"), false);
+  assert.equal(isNewerSnapshot("2026-12-27T12:00:00Z", "not-a-date"), false);
+});
