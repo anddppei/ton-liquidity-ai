@@ -113,6 +113,22 @@ test("rejected append leaves both durable bytes and in-memory history unchanged"
   await journal.close();
 });
 
+test("a rejected queued append does not poison later valid writes", async (t) => {
+  const { path } = await fixture(t);
+  const journal = await FileStonV1StateJournal.open(path);
+  await journal.append(state(100, 0, "a"));
+
+  const rejected = journal.append(state(100, 1, "a"));
+  const accepted = journal.append(state(101, 1, "b"));
+  await assert.rejects(rejected, /duplicate masterchain snapshot/);
+  const transition = await accepted;
+
+  assert.equal(transition?.previousSeqno, 100);
+  assert.equal(transition?.currentSeqno, 101);
+  assert.equal((await journal.latest())?.masterchainAnchor.seqno, 101);
+  await journal.close();
+});
+
 test("serializes concurrent appends in call order", async (t) => {
   const { path } = await fixture(t);
   const journal = await FileStonV1StateJournal.open(path);
