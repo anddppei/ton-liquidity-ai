@@ -19,7 +19,7 @@ function leg(token: string, redeemedAmount: number, gasCostUsd: number): Positio
     settlementAsset: "USDT",
     redeemedAmount,
     quote: quoteConstantProductExit({
-      amountIn: redeemedAmount,
+      dex: "stonfi",\n      poolId: token.toLowerCase() + "-usdt-pool",\n      tokenIn: token,\n      tokenOut: "USDT",\n      amountIn: redeemedAmount,
       reserveIn: 10_000,
       reserveOut: 10_000,
       feeRate: 0.003,
@@ -102,6 +102,21 @@ test("rejects duplicate tokens, invalid amounts and cost basis", () => {
     token1,
     initialCostBasisUsd: 0,
   }), /initialCostBasisUsd/);
+});
+
+test("rejects a valid quote borrowed from a different token route", () => {
+  const token0 = leg("TON", 10, 0.1);
+  const token1 = leg("GRAM", 20, 0.1);
+  assert.throws(() => assessConstantProductPositionExit({
+    token0: { ...token0, quote: { ...token0.quote, tokenIn: "OTHER" } },
+    token1,
+    initialCostBasisUsd: 25,
+  }), /input token does not match/);
+  assert.throws(() => assessConstantProductPositionExit({
+    token0: { ...token0, quote: { ...token0.quote, tokenOut: "USDC" } },
+    token1,
+    initialCostBasisUsd: 25,
+  }), /output token does not match/);
 });
 
 test("rejects internally inconsistent quote accounting", () => {
