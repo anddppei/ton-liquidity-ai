@@ -3,7 +3,6 @@ import type {
   StonV1ExecutionBlock,
   StonV1MasterchainAnchor,
   StonV1PinnedRead,
-  StonV1ReadProvider,
   StonV1LpMinterData,
   StonV1LpWalletData,
   StonV1LiquidityAmounts,
