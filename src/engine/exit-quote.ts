@@ -50,6 +50,13 @@ export interface ConstantProductExitQuote {
   maxPriceAgeMs: number;
   status: "ready" | "blocked";
   amountOut: number;
+  /** Generic fee-on-input constant-product reference state after the swap. */
+  reserveInAfter: number;
+  reserveOutAfter: number;
+  invariantBefore: number;
+  invariantAfter: number;
+  effectiveExecutionPrice: number;
+  reserveOutDepletionFraction: number;
   spotAmountOut: number;
   feeAmountIn: number;
   curveImpactFraction: number;
@@ -145,12 +152,24 @@ export function quoteConstantProductExit(
   const effectiveInput = input.amountIn - feeAmountIn;
   const amountOut = input.reserveOut * effectiveInput / (input.reserveIn + effectiveInput);
   const noFeeAmountOut = input.reserveOut * input.amountIn / (input.reserveIn + input.amountIn);
+  // Reference model assumes the full input (including fee) remains in the pool.
+  const reserveInAfter = input.reserveIn + input.amountIn;
+  const reserveOutAfter = input.reserveOut - amountOut;
+  const invariantBefore = input.reserveIn * input.reserveOut;
+  const invariantAfter = reserveInAfter * reserveOutAfter;
+  const effectiveExecutionPrice = amountOut / input.amountIn;
+  const reserveOutDepletionFraction = amountOut / input.reserveOut;
   const curveImpactFraction = 1 - noFeeAmountOut / spotAmountOut;
   const feeImpactFraction = noFeeAmountOut > 0 ? 1 - amountOut / noFeeAmountOut : 1;
   const totalPriceImpactFraction = 1 - amountOut / spotAmountOut;
 
-  if (![spotAmountOut, amountOut, curveImpactFraction, feeImpactFraction, totalPriceImpactFraction].every(Number.isFinite)
-    || amountOut <= 0 || totalPriceImpactFraction < 0 || totalPriceImpactFraction > 1) {
+  if (![spotAmountOut, amountOut, curveImpactFraction, feeImpactFraction, totalPriceImpactFraction,
+    reserveInAfter, reserveOutAfter, invariantBefore, invariantAfter, effectiveExecutionPrice,
+    reserveOutDepletionFraction].every(Number.isFinite)
+    || amountOut <= 0 || reserveInAfter <= 0 || reserveOutAfter <= 0 || invariantBefore <= 0
+    || invariantAfter < invariantBefore - 1e-10 * Math.max(1, invariantBefore)
+    || effectiveExecutionPrice <= 0 || reserveOutDepletionFraction <= 0 || reserveOutDepletionFraction >= 1
+    || totalPriceImpactFraction < 0 || totalPriceImpactFraction > 1) {
     throw new RangeError("Exit quote calculation produced an invalid result");
   }
   if (totalPriceImpactFraction > policy.maxTotalPriceImpactFraction) {
@@ -181,6 +200,12 @@ export function quoteConstantProductExit(
     maxPriceAgeMs: policy.maxPriceAgeMs,
     status: reasons.length === 0 ? "ready" : "blocked",
     amountOut,
+    reserveInAfter,
+    reserveOutAfter,
+    invariantBefore,
+    invariantAfter,
+    effectiveExecutionPrice,
+    reserveOutDepletionFraction,
     spotAmountOut,
     feeAmountIn,
     curveImpactFraction,
