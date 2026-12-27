@@ -11,9 +11,20 @@ export interface StonV1MasterchainAnchor {
   rootHash: string;
 }
 
+export interface StonV1ExecutionBlock {
+  /** Block containing the execution context; may be a shard block. */
+  workchain: number;
+  shard: string;
+  seqno: number;
+  rootHash: string;
+  fileHash: string;
+}
+
 export interface StonV1PinnedRead<T> {
-  /** Masterchain anchor actually used by the provider for this read. */
+  /** Masterchain seqno/root requested by the caller and sent to the RPC. */
   anchor: StonV1MasterchainAnchor;
+  /** TON Center's returned execution block, which may be a different shard block. */
+  executionBlock?: StonV1ExecutionBlock;
   value: T;
 }
 
@@ -40,6 +51,8 @@ export interface StonV1LiquidityAmounts {
  */
 export interface StonV1ReadProvider {
   readonly source: string;
+  /** Optional canonicalization for raw/friendly TON address inputs. */
+  normalizeAddress?(address: string): string;
   getMasterchainAnchor(): Promise<StonV1MasterchainAnchor>;
   getLpWalletAddress(
     poolAddress: string,
@@ -126,15 +139,20 @@ export async function readStonV1Redemption(
   input: ReadStonV1RedemptionInput,
 ): Promise<LpRedemptionObservation> {
   const { provider } = input;
+  const normalizeAddress = provider.normalizeAddress ?? ((address: string) => address);
+  const poolAddress = normalizeAddress(input.poolAddress);
+  const ownerAddress = normalizeAddress(input.ownerAddress);
+  const token0Address = normalizeAddress(input.token0Address);
+  const token1Address = normalizeAddress(input.token1Address);
   for (const [name, value] of Object.entries({
     source: provider.source,
-    poolAddress: input.poolAddress,
-    ownerAddress: input.ownerAddress,
-    token0Address: input.token0Address,
-    token1Address: input.token1Address,
+    poolAddress,
+    ownerAddress,
+    token0Address,
+    token1Address,
     lpTokenAmountRaw: input.lpTokenAmountRaw,
   })) nonEmpty(name, value);
-  if (input.token0Address === input.token1Address) {
+  if (token0Address === token1Address) {
     throw new RangeError("STON.fi V1 pool token addresses must be distinct");
   }
   if (!/^(0|[1-9]\d*)$/.test(input.lpTokenAmountRaw)
@@ -151,9 +169,9 @@ export async function readStonV1Redemption(
   validateAnchor(anchor, "masterchainAnchor");
 
   const [walletAddressRead, minterRead, expectedLiquidityRead] = await Promise.all([
-    provider.getLpWalletAddress(input.poolAddress, input.ownerAddress, anchor.seqno),
-    provider.getLpMinterData(input.poolAddress, anchor.seqno),
-    provider.getExpectedLiquidity(input.poolAddress, input.lpTokenAmountRaw, anchor.seqno),
+    provider.getLpWalletAddress(poolAddress, ownerAddress, anchor.seqno),
+    provider.getLpMinterData(poolAddress, anchor.seqno),
+    provider.getExpectedLiquidity(poolAddress, input.lpTokenAmountRaw, anchor.seqno),
   ]);
   const walletRead = await provider.getLpWalletData(
     walletAddressRead.value,
@@ -188,10 +206,10 @@ export async function readStonV1Redemption(
   const nowMs = (input.now ?? Date.now)();
   if (!Number.isFinite(nowMs)) throw new RangeError("clock must return a finite timestamp");
   return normalizeStonV1RedemptionSnapshot({
-    expectedOwnerAddress: input.ownerAddress,
+    expectedOwnerAddress: ownerAddress,
     expectedLpWalletAddress: walletAddressRead.value,
-    token0Address: input.token0Address,
-    token1Address: input.token1Address,
+    token0Address,
+    token1Address,
     token0Decimals: input.token0Decimals,
     token1Decimals: input.token1Decimals,
     lpTokenDecimals: input.lpTokenDecimals,
