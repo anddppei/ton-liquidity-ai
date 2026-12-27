@@ -164,3 +164,17 @@ test("rejects mixed pool versions or provider sources in one retained history", 
   });
   assert.equal(versionResult.status, "invalid_data");
 });
+
+
+test("rejects malformed or credential-bearing provider source URLs", async () => {
+  for (const source of ["https://", "https://user:secret@provider.example/api", "http://provider.example/api"]) {
+    const item = state(100, "2026-12-27T13:00:55.000Z");
+    item.source = source;
+    const result = await assessStonV1ObservationHealth({
+      repository: repository([item]),
+      nowMs,
+      maxAgeMs: 30_000,
+    });
+    assert.equal(result.status, "invalid_data");
+  }
+});
