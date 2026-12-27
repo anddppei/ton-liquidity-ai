@@ -269,3 +269,20 @@ test("TON Center provider rejects invalid UTF-8 and invalid response-size config
   await assert.rejects(provider.getMasterchainAnchor(), /invalid UTF-8 JSON/);
   assert.throws(() => createTonCenterStonV1ReadProvider({ maxResponseBytes: 512 }), /maxResponseBytes/);
 });
+
+
+test("TON Center provider accepts a valid numeric Content-Length header", async () => {
+  const body = JSON.stringify({
+    ok: true,
+    result: { last: { seqno: 123456, root_hash: rootHash } },
+  });
+  const fetchImpl: typeof fetch = async () => new Response(body, {
+    headers: {
+      "content-type": "application/json",
+      "content-length": String(new TextEncoder().encode(body).byteLength),
+    },
+  });
+  const provider = createTonCenterStonV1ReadProvider({ fetchImpl });
+  const anchor = await provider.getMasterchainAnchor();
+  assert.equal(anchor.seqno, 123456);
+});
