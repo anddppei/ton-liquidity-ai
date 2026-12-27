@@ -121,6 +121,13 @@ test("TON Center provider reads STON.fi V1 redemption at one historical masterch
   assert.equal(result.totalLpSupply, 10);
   assert.equal(result.redeemedToken0Amount, 1.2345);
   assert.equal(result.redeemedToken1Amount, 0.987654);
+  assert.equal(result.blockContext?.masterchainSeqno, 123456);
+  assert.equal(result.blockContext?.executionBlocks.length, 4);
+  assert.deepEqual(
+    result.blockContext?.executionBlocks.map((block) => block.method).sort(),
+    ["get_expected_liquidity", "get_jetton_data", "get_wallet_address", "get_wallet_data"].sort(),
+  );
+  assert.equal(result.blockContext?.executionBlocks[0]?.workchain, 0);
   assert.equal(calls.length, 5);
   const getterCalls = calls.filter((call) => call.url.endsWith("/runGetMethod"));
   assert.equal(getterCalls.length, 4);
