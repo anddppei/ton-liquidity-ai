@@ -157,3 +157,8 @@ These checks reduce local corruption and lifecycle races; they do not provide di
 ## STON.fi V1 state repository boundary
 
 `stonfi-v1-state-repository.ts` defines the asynchronous `StonV1StateRepository` contract for append, latest-state reads, history reads, and close. All reads are Promise-based so a future PostgreSQL implementation can query durable state without exposing synchronous database access. `FileStonV1StateJournal` implements this contract for a single pool per journal file. The contract does not itself guarantee transactionality: a remote implementation must serialize/lock per pool, validate against the committed head, and commit history plus head atomically. The current file journal remains single-process/single-writer and is not a distributed repository.
+
+
+## Proposed PostgreSQL persistence for STON.fi V1
+
+`docs/postgres-stonfi-v1-state-schema.sql` proposes a history table keyed by pool address and masterchain seqno plus a head pointer with a foreign key to the committed history row. The documented writer protocol takes a transaction-scoped per-pool advisory lock, validates the candidate against the committed head, inserts immutable history, and updates the head in one transaction. Duplicate seqnos (including conflicting roots) fail at the primary key. Retention is separate maintenance and must preserve the head row. This is a schema and transaction contract only: no PostgreSQL driver, credentials, migrations runner, or runtime adapter is configured. Provider-returned state is still not a cryptographic TON proof or reorg/finality guarantee.
