@@ -1,5 +1,5 @@
 import type { PoolAssessment, PoolSnapshot, SignalAction } from "../domain/types.js";
-import { estimateNetYield } from "./yield.js";
+import { estimatePreIlYield } from "./yield.js";
 import { assessPoolRisk } from "./risk.js";
 
 export interface DecisionConfig {
@@ -14,7 +14,7 @@ export const DEFAULT_DECISION_CONFIG: DecisionConfig = {
 };
 
 export function assessPool(pool: PoolSnapshot, config = DEFAULT_DECISION_CONFIG): PoolAssessment {
-  const yieldEstimate = estimateNetYield(pool);
+  const yieldEstimate = estimatePreIlYield(pool);
   const risk = assessPoolRisk(pool);
   const rationale: string[] = [];
   const ageMs = Date.now() - Date.parse(pool.observedAt);
