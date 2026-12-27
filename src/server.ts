@@ -65,7 +65,7 @@ const server = createServer(async (req, res) => {
       const body = await readJsonBody(req);
       if (!isSnapshot(body)) return send(res, 400, { error: "Invalid pool snapshot schema or untrusted source metadata" });
       const assessment = assessPool(body);
-      const acceptance = acceptSnapshot(body, snapshots, MAX_SNAPSHOTS);
+      const acceptance = await acceptSnapshot(body, snapshots, MAX_SNAPSHOTS);
       if (!acceptance.accepted) {
         if (acceptance.reason === "capacity") {
           return send(res, 429, { error: "Snapshot capacity reached; retention/DB storage must be configured" });
