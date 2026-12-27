@@ -57,6 +57,12 @@ The adapter currently exposes a concrete provider for direct read-only use; it i
 The resulting `LpRedemptionObservation` also carries the requested masterchain seqno/root hash and the four returned getter execution block IDs when the provider supplies complete metadata. The generic LP redemption assessment validates and preserves this context for audit. Partial execution-block metadata is rejected rather than silently presented as complete.
 
 
+## STON.fi V1 read/verify/persist collector
+
+`collectAndPersistStonV1PoolState` composes the pinned TON Center-compatible pool reader, both token-wallet identity/accounting checks, and the asynchronous `StonV1StateRepository` append boundary. It persists only after all read and reconciliation checks succeed, and refuses to mix a different pool into a repository that already contains another pool's history. Repository append errors propagate to the caller.
+
+This is a one-shot collection primitive, not a scheduler or production ingestion service. It does not configure a pool registry, schedule polling, retry RPC failures, authenticate provider state cryptographically, create USD-valued market snapshots, or generate trading signals. A durable local journal can be supplied today; serverless or distributed deployments still need a managed durable repository and scheduler.
+
 ## STON.fi V1 on-chain pool-state reader
 `stonfi-v1-pool-state.ts` adds `readStonV1PoolState`, backed by the concrete TON Center provider's pinned `get_pool_data` getter. It validates that the read reports the same masterchain seqno/root anchor selected before the call, validates positive raw reserves and integer fee components, retains the execution-block metadata, and exposes the LP fee separately from protocol and referral fee components. The LP fee fraction uses the documented V1 divider of 10,000; protocol/referral fees are not counted as LP income.
 
