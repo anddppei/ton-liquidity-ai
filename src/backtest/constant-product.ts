@@ -1,5 +1,6 @@
 import { constantProductIlPercent } from "../engine/yield.js";
 import { inspectConstantProductHistory } from "./data-quality.js";
+import { calculateConstantProductIntervalFees, type FeeShareMode } from "./fee-allocation.js";
 
 export interface ConstantProductBar {
   timestamp: string;
@@ -22,6 +23,7 @@ export interface ConstantProductBar {
 export interface ConstantProductBacktestResult {
   bars: number;
   initialCapitalUsd: number;
+  feeShareMode: FeeShareMode;
   finalHodlValueUsd: number;
   finalLpValueUsd: number;
   feesEarnedUsd: number;
@@ -48,14 +50,16 @@ export interface ConstantProductBacktestResult {
 
 /**
  * Historical scenario backtest for a 50/50 full-range constant-product LP.
- * Fee allocation uses initialCapital / interval TVL as a simplified constant
- * liquidity-share proxy. Use interval volume, not rolling 24h volume.
- * This is not valid for stable-swap or concentrated-liquidity positions.
+ * Fee allocation defaults to initialCapital / interval TVL for compatibility.
+ * Dynamic marked-equity allocation is an optional, still simplified proxy.
+ * Use interval volume, not rolling 24h volume. Not valid for stable-swap or
+ * concentrated-liquidity positions.
  */
 export function backtestConstantProduct(
   initialCapitalUsd: number,
   bars: ConstantProductBar[],
   exitCostUsd = 0,
+  options: { feeShareMode?: FeeShareMode } = {},
 ): ConstantProductBacktestResult {
   if (!Number.isFinite(initialCapitalUsd) || initialCapitalUsd <= 0) {
     throw new Error("initialCapitalUsd must be greater than zero");
@@ -65,6 +69,7 @@ export function backtestConstantProduct(
   }
   if (bars.length === 0) throw new Error("At least one historical bar is required");
 
+  const feeShareMode = options.feeShareMode ?? "fixed_initial_capital";
   const quality = inspectConstantProductHistory(bars, initialCapitalUsd);
   if (quality.status === "blocked") {
     throw new Error(`Historical data quality check failed: ${quality.issues
@@ -82,9 +87,10 @@ export function backtestConstantProduct(
   let worstIntervalPnlUsd = Number.POSITIVE_INFINITY;
   let positiveIntervals = 0;
   let previousEquityUsd = initialCapitalUsd;
+  const intervalFeesByBar = calculateConstantProductIntervalFees(initialCapitalUsd, bars, feeShareMode);
 
-  for (const bar of bars) {
-    const intervalFees = bar.intervalVolumeUsd * bar.feeRate * (initialCapitalUsd / bar.tvlUsd);
+  for (const [index, bar] of bars.entries()) {
+    const intervalFees = intervalFeesByBar[index]!;
     feesEarnedUsd += intervalFees;
     rewardsEarnedUsd += bar.rewardUsd;
     costsUsd += bar.costsUsd;
@@ -124,6 +130,7 @@ export function backtestConstantProduct(
   return {
     bars: bars.length,
     initialCapitalUsd,
+    feeShareMode,
     finalHodlValueUsd: last.hodlValueUsd,
     finalLpValueUsd,
     feesEarnedUsd,
