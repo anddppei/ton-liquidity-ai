@@ -37,7 +37,7 @@ test("neutral stress scenario reproduces baseline without mutating source bars",
 test("stress scenario applies explicit price, HODL, TVL, volume, fee and exit shocks", () => {
   const result = stressTestConstantProduct(1_000, [bar], {
     name: "liquidity-and-volume-shock",
-    relativePriceRatioMultiplier: 0.5,
+    relativePriceRatioMultiplier: 2,
     hodlValueMultiplier: 0.8,
     tvlMultiplier: 0.5,
     volumeMultiplier: 0.25,
