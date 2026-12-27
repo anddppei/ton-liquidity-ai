@@ -31,6 +31,14 @@ export interface ConstantProductBacktestResult {
   lpReturnPercent: number;
   hodlReturnPercent: number;
   outperformanceUsd: number;
+  /** Peak-to-trough drawdown on the marked LP equity path, including initial capital. */
+  maxDrawdownUsd: number;
+  /** Max drawdown as a percentage of the preceding equity peak. */
+  maxDrawdownPercent: number;
+  /** Lowest single-interval change in marked LP equity. */
+  worstIntervalPnlUsd: number;
+  /** Fraction of observed intervals with positive marked LP equity change. */
+  positiveIntervalRate: number;
 }
 
 /**
@@ -62,20 +70,51 @@ export function backtestConstantProduct(
 
   let feesEarnedUsd = 0;
   let rewardsEarnedUsd = 0;
-  let costsUsd = exitCostUsd;
+  let costsUsd = 0;
+  let peakEquityUsd = initialCapitalUsd;
+  let maxDrawdownUsd = 0;
+  let maxDrawdownPercent = 0;
+  let worstIntervalPnlUsd = Number.POSITIVE_INFINITY;
+  let positiveIntervals = 0;
+  let previousEquityUsd = initialCapitalUsd;
 
   for (const bar of bars) {
-    feesEarnedUsd += bar.intervalVolumeUsd * bar.feeRate * (initialCapitalUsd / bar.tvlUsd);
+    const intervalFees = bar.intervalVolumeUsd * bar.feeRate * (initialCapitalUsd / bar.tvlUsd);
+    feesEarnedUsd += intervalFees;
     rewardsEarnedUsd += bar.rewardUsd;
     costsUsd += bar.costsUsd;
+
+    const ilPercent = constantProductIlPercent(bar.relativePriceRatio);
+    const principalUsd = bar.hodlValueUsd * (1 - ilPercent / 100);
+    const equityUsd = principalUsd + feesEarnedUsd + rewardsEarnedUsd - costsUsd;
+    const intervalPnlUsd = equityUsd - previousEquityUsd;
+    if (![intervalFees, feesEarnedUsd, rewardsEarnedUsd, costsUsd, principalUsd, equityUsd, intervalPnlUsd]
+      .every(Number.isFinite)) {
+      throw new RangeError("Backtest arithmetic overflowed; inspect input magnitudes and units");
+    }
+    if (intervalPnlUsd > 0) positiveIntervals += 1;
+    worstIntervalPnlUsd = Math.min(worstIntervalPnlUsd, intervalPnlUsd);
+    peakEquityUsd = Math.max(peakEquityUsd, equityUsd);
+    const drawdownUsd = peakEquityUsd - equityUsd;
+    maxDrawdownUsd = Math.max(maxDrawdownUsd, drawdownUsd);
+    if (peakEquityUsd > 0) {
+      maxDrawdownPercent = Math.max(maxDrawdownPercent, drawdownUsd / peakEquityUsd * 100);
+    }
+    previousEquityUsd = equityUsd;
   }
 
   const last = bars[bars.length - 1]!;
   const finalIlPercentVsHodl = constantProductIlPercent(last.relativePriceRatio);
   const finalLpPrincipalUsd = last.hodlValueUsd * (1 - finalIlPercentVsHodl / 100);
-  const finalLpValueUsd = finalLpPrincipalUsd + feesEarnedUsd + rewardsEarnedUsd - costsUsd;
+  const finalLpValueUsd = finalLpPrincipalUsd + feesEarnedUsd + rewardsEarnedUsd - costsUsd - exitCostUsd;
   const lpReturnPercent = (finalLpValueUsd / initialCapitalUsd - 1) * 100;
   const hodlReturnPercent = (last.hodlValueUsd / initialCapitalUsd - 1) * 100;
+  if (![finalLpPrincipalUsd, finalLpValueUsd, lpReturnPercent, hodlReturnPercent].every(Number.isFinite)) {
+    throw new RangeError("Final backtest result overflowed; inspect input magnitudes and units");
+  }
+  const finalDrawdownUsd = peakEquityUsd - finalLpValueUsd;
+  maxDrawdownUsd = Math.max(maxDrawdownUsd, finalDrawdownUsd);
+  if (peakEquityUsd > 0) maxDrawdownPercent = Math.max(maxDrawdownPercent, finalDrawdownUsd / peakEquityUsd * 100);
 
   return {
     bars: bars.length,
@@ -84,10 +123,14 @@ export function backtestConstantProduct(
     finalLpValueUsd,
     feesEarnedUsd,
     rewardsEarnedUsd,
-    costsUsd,
+    costsUsd: costsUsd + exitCostUsd,
     finalIlPercentVsHodl,
     lpReturnPercent,
     hodlReturnPercent,
     outperformanceUsd: finalLpValueUsd - last.hodlValueUsd,
+    maxDrawdownUsd,
+    maxDrawdownPercent,
+    worstIntervalPnlUsd,
+    positiveIntervalRate: positiveIntervals / bars.length,
   };
 }
