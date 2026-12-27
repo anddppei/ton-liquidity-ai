@@ -1,0 +1,49 @@
+export type DexId = "stonfi" | "dedust" | "tonco" | "unknown";
+export type SignalAction = "ENTER" | "HOLD" | "EXIT" | "NO_ACTION";
+
+export interface PoolSnapshot {
+  poolId: string;
+  dex: DexId;
+  token0: string;
+  token1: string;
+  tvlUsd: number;
+  volume24hUsd: number;
+  feeRate: number;
+  aprReported?: number;
+  rewardApr?: number;
+  volatility30d?: number;
+  observedAt: string;
+  source: string;
+}
+
+export interface PoolAssessment {
+  poolId: string;
+  netAprEstimate: number;
+  feeAprEstimate: number;
+  rewardApr: number;
+  impermanentLossEstimate: number;
+  riskScore: number;
+  confidence: "low" | "medium" | "high";
+  warnings: string[];
+  signal: SignalAction;
+  rationale: string[];
+}
+
+export interface PaperPosition {
+  id: string;
+  poolId: string;
+  openedAt: string;
+  entryValueUsd: number;
+  currentValueUsd: number;
+  feesEarnedUsd: number;
+  rewardsEarnedUsd: number;
+  estimatedExitCostUsd: number;
+  status: "open" | "closed";
+}
+
+export interface DecisionRecord {
+  id: string;
+  createdAt: string;
+  assessment: PoolAssessment;
+  snapshotObservedAt: string;
+}
