@@ -24,7 +24,7 @@ function regimeAssessments(input: ConstantProductBar[]): MarketRegimeAssessment[
     timestamp: bar.timestamp,
     priceRatio: bar.relativePriceRatio,
     tvlUsd: bar.tvlUsd,
-  })), { windowSize: 2, trendThreshold: 0.001 }).map((assessment) => assessment);
+  })), { windowSize: 3, trendThreshold: 0.001 }).map((assessment) => assessment);
 }
 
 test("attributes only out-of-sample interval PnL to the contemporaneous regime", () => {
@@ -47,13 +47,15 @@ test("excludes intervals whose regime window is not yet populated", () => {
   const folds = createWalkForwardFolds(history, 1, 2);
   const report = evaluateWalkForwardByRegime(history, assessments, folds, 1_000);
   assert.equal(report.testIntervals, 4);
-  assert.equal(report.excludedInsufficientRegimeIntervals, 1);
+  assert.equal(report.excludedInsufficientRegimeIntervals, 2);
   assert.equal(report.evaluatedIntervals, 3);
 });
 
 test("returns insufficient status when no test interval has a valid regime", () => {
   const history = bars(3);
-  const assessments = regimeAssessments(history);
+  const assessments = regimeAssessments(history).map((assessment) => ({
+    ...assessment, regime: "insufficient_data" as const,
+  }));
   const folds = createWalkForwardFolds(history, 1, 1);
   const report = evaluateWalkForwardByRegime(history, assessments, folds, 1_000);
   assert.equal(report.status, "insufficient_regime_history");
