@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { validateStonV1StateTransition } from "./stonfi-v1-state-sequence.js";
+import { validateStonV1StateSnapshot, validateStonV1StateTransition } from "./stonfi-v1-state-sequence.js";
 import type { StonV1VerifiedPoolState } from "./stonfi-v1-pool-state.js";
 
 function state(overrides: Partial<StonV1VerifiedPoolState> = {}): StonV1VerifiedPoolState {
@@ -149,4 +149,18 @@ test("recomputes wallet accounting instead of trusting a matched status flag", (
     ...next,
     token1WalletAudit: { ...state().token1WalletAudit, ownerAddress: "other-pool" },
   })), /wallet audit identity does not match/);
+});
+
+
+test("validates a standalone first snapshot and checks fee encoding", () => {
+  assert.doesNotThrow(() => validateStonV1StateSnapshot(state()));
+  assert.throws(() => validateStonV1StateSnapshot(state({
+    observedAt: "2026-02-30T13:00:00.000Z",
+  })), /invalid calendar date\/time/);
+  assert.throws(() => validateStonV1StateSnapshot(state({
+    lpFeeRate: 0.003,
+  })), /lpFeeRate does not match lpFeeRaw/);
+  assert.throws(() => validateStonV1StateSnapshot(state({
+    protocolFeeRaw: "10001",
+  })), /exceeds the 10,000 fee divider/);
 });
