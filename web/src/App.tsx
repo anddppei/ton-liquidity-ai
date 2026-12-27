@@ -1,0 +1,103 @@
+import { useEffect, useState } from "react";
+import { TonConnectButton, useTonAddress } from "@tonconnect/ui-react";
+
+type Assessment = {
+  poolId: string;
+  netAprEstimate: number;
+  feeAprEstimate: number;
+  rewardApr: number;
+  impermanentLossEstimate: number;
+  riskScore: number;
+  confidence: "low" | "medium" | "high";
+  warnings: string[];
+  signal: "ENTER" | "HOLD" | "EXIT" | "NO_ACTION";
+  rationale: string[];
+};
+type Dashboard = {
+  mode: "paper";
+  executionEnabled: false;
+  poolsTracked: number;
+  assessments: Assessment[];
+  openPaperPositions: Array<{ id: string; poolId: string; entryValueUsd: number; currentValueUsd: number }>;
+  dataFreshness: string;
+};
+
+const API = import.meta.env.VITE_API_BASE_URL ?? "";
+
+function fmt(value: number): string {
+  return Number.isFinite(value) ? `${value.toFixed(2)}%` : "—";
+}
+function shortId(value: string): string {
+  return value.length > 18 ? `${value.slice(0, 8)}…${value.slice(-6)}` : value;
+}
+
+export default function App() {
+  const wallet = useTonAddress();
+  const [dashboard, setDashboard] = useState<Dashboard | null>(null);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    window.Telegram?.WebApp?.ready();
+    window.Telegram?.WebApp?.expand();
+    let active = true;
+    const load = async () => {
+      try {
+        const response = await fetch(`${API}/api/dashboard`, { cache: "no-store" });
+        if (!response.ok) throw new Error(`API HTTP ${response.status}`);
+        const data = await response.json() as Dashboard;
+        if (active) { setDashboard(data); setError(""); }
+      } catch (e) {
+        if (active) setError(e instanceof Error ? e.message : "API unavailable");
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    void load();
+    const timer = window.setInterval(load, 30_000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, []);
+
+  return (
+    <main className="shell">
+      <header className="topbar">
+        <div><div className="eyebrow">TON NETWORK · LIQUIDITY RESEARCH</div><h1>Liquidity AI</h1></div>
+        <TonConnectButton />
+      </header>
+
+      <section className="safety">
+        <span className="dot" />
+        <div><strong>PAPER MODE</strong><p>Реальные транзакции отключены. Агент только анализирует данные и ведёт виртуальные позиции.</p></div>
+      </section>
+
+      <section className="metrics">
+        <article className="metric"><span>Пулы в анализе</span><strong>{dashboard?.poolsTracked ?? "—"}</strong></article>
+        <article className="metric"><span>Открытые Paper LP</span><strong>{dashboard?.openPaperPositions?.length ?? "—"}</strong></article>
+        <article className="metric"><span>Кошелёк</span><strong className="wallet">{wallet ? shortId(wallet) : "Не подключён"}</strong></article>
+      </section>
+
+      <section className="panel">
+        <div className="panel-head"><div><div className="eyebrow">POOL INTELLIGENCE</div><h2>Оценка пулов</h2></div><span className="tag">RESEARCH</span></div>
+        {loading && <p className="muted">Загрузка данных…</p>}
+        {error && <p className="notice">API пока недоступен: {error}. Подключите backend и источники DEX.</p>}
+        {!loading && !error && dashboard?.assessments.length === 0 && (
+          <div className="empty"><strong>Пока нет проверенных данных</strong><p>Агент не подставляет демонстрационные APR и не генерирует сигналы без подтверждённых снимков пулов.</p></div>
+        )}
+        {dashboard?.assessments.map((item) => (
+          <article className="pool" key={item.poolId}>
+            <div className="pool-head"><strong>{shortId(item.poolId)}</strong><span className={`signal ${item.signal.toLowerCase()}`}>{item.signal}</span></div>
+            <div className="pool-stats">
+              <div><span>Net APR*</span><b>{fmt(item.netAprEstimate)}</b></div>
+              <div><span>Fee APR</span><b>{fmt(item.feeAprEstimate)}</b></div>
+              <div><span>Риск</span><b>{item.riskScore}/100</b></div>
+            </div>
+            <p className="muted">{item.rationale.join(" · ")}</p>
+            {item.warnings.length > 0 && <p className="warning">{item.warnings.join(" · ")}</p>}
+          </article>
+        ))}
+      </section>
+
+      <footer>* Net APR — предварительная исследовательская оценка, не прогноз доходности. Коннект кошелька пока используется только для отображения публичного адреса; proof-верификация не реализована.</footer>
+    </main>
+  );
+}
