@@ -250,3 +250,8 @@ The one-shot observation result now surfaces continuity metadata derived only fr
 ### Journal health and recovery visibility
 
 The STON.fi V1 local journal now exposes non-sensitive diagnostics for lifecycle state, retained history size, journal bytes, configured/remaining capacity, and latest retained masterchain seqno. Tests verify empty state, post-append counters, close status, and counters reconstructed after restart. The diagnostics intentionally omit paths, provider URLs, credentials, and raw snapshots. They are local counters, not distributed monitoring or backup verification; capacity exhaustion remains fail-closed and requires a separately reviewed archive/rotation procedure.
+
+
+### STON.fi V1 retained-history health assessment
+
+Added `assessStonV1ObservationHealth` to classify the repository's retained observations as no data, fresh/contiguous, fresh/with gaps, stale, or invalid. It checks timestamp and seqno ordering, computes age against an explicit maximum age, and counts skipped masterchain seqnos within the retained window. Stale data takes precedence over gap/continuity classification. The report explicitly says `retained_window_only`; it does not claim complete lifetime coverage, shard-block completeness, TON finality, or reorg-proof history. Tests cover empty history, contiguous data, multiple gaps, stale data, future timestamps, unordered history, and invalid policy arguments.
