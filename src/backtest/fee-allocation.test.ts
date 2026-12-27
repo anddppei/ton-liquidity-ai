@@ -36,7 +36,7 @@ test("dynamic mode uses prior interval marked equity, not the current bar mark",
 test("dynamic mode blocks a position share that grows beyond pool TVL", () => {
   assert.throws(() => calculateConstantProductIntervalFees(1_000, [
     bar("2026-01-01T00:00:00.000Z", 2_000),
-    bar("2026-01-01T01:00:00.000Z", 2_000),
+    bar("2026-01-01T01:00:00.000Z", 2_000, 1_000),
   ], "dynamic_marked_equity"), /cannot exceed interval pool TVL/);
 });
 
