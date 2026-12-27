@@ -37,9 +37,20 @@ function canonicalHash(value: string, name: string): string {
   return bytes.toString("hex");
 }
 
+const MAX_RAW_AMOUNT = (1n << 256n) - 1n;
+
+function parseAtomic(value: string, name: string, allowZero: boolean): bigint {
+  const pattern = allowZero ? /^(0|[1-9]\\d*)$/ : /^[1-9]\\d*$/;
+  if (typeof value !== "string" || value.length > 78 || !pattern.test(value)) {
+    return fail(`${name} must be a bounded ${allowZero ? "non-negative" : "positive"} atomic integer`);
+  }
+  const parsed = BigInt(value);
+  if (parsed > MAX_RAW_AMOUNT) return fail(`${name} exceeds the 256-bit raw amount limit`);
+  return parsed;
+}
+
 function atomic(value: string, name: string): bigint {
-  if (!/^[1-9]\d*$/.test(value)) return fail(`${name} must be a positive atomic integer`);
-  return BigInt(value);
+  return parseAtomic(value, name, false);
 }
 
 function observationTime(value: string, name: string): number {
@@ -72,10 +83,7 @@ function observationTime(value: string, name: string): number {
 }
 
 function nonNegativeAtomic(value: string, name: string): bigint {
-  if (typeof value !== "string" || !/^(0|[1-9]\d*)$/.test(value)) {
-    return fail(`${name} must be a non-negative atomic integer`);
-  }
-  return BigInt(value);
+  return parseAtomic(value, name, true);
 }
 
 /** Validates one wallet-reconciled V1 snapshot, including its raw accounting fields. */
@@ -125,12 +133,8 @@ export function validateStonV1StateSnapshot(
       fail(`${label} token${index} wallet audit identity does not match the pool state`);
     }
     const reserve = atomic(reserveRaw, `${label} reserve${index}Raw`);
-    if (typeof collectedRaw !== "string" || !/^(0|[1-9]\d*)$/.test(collectedRaw)
-      || typeof audit.balanceRaw !== "string" || !/^(0|[1-9]\d*)$/.test(audit.balanceRaw)) {
-      fail(`${label} token${index} wallet accounting contains a malformed atomic amount`);
-    }
-    const collected = BigInt(collectedRaw);
-    const balance = BigInt(audit.balanceRaw);
+    const collected = nonNegativeAtomic(collectedRaw, `${label} token${index} collected protocol fee`);
+    const balance = nonNegativeAtomic(audit.balanceRaw, `${label} token${index} wallet balance`);
     const expected = reserve + collected;
     if (balance !== expected || reconciliation.reserveRaw !== reserve.toString()
       || reconciliation.collectedProtocolFeeRaw !== collected.toString()
