@@ -46,3 +46,10 @@
 Added `src/backtest/stress-test.ts` with a deterministic stress runner for the existing 50/50 full-range constant-product historical scenario model. Scenarios explicitly scale relative price ratio, HODL basket USD value, interval TVL, interval volume, and LP fee rate, and can apply a one-time additional exit-cost assumption. The runner compares stressed results against the unchanged baseline and reports absolute deltas.
 
 The scenario engine delegates both baseline and shocked histories to the canonical backtest/data-quality gate. It rejects invalid factors, shocked TVL below the simulated allocation, and fee rates outside the accepted bounds. It does not generate market data, estimate probabilities, infer a HODL USD mark from a relative price ratio, or model executable exit depth/slippage. Stress factors remain explicit research assumptions; this module does not authorize ENTER/EXIT or real execution.
+
+
+## Constant-product exit quote research model
+
+Added `src/engine/exit-quote.ts` and focused tests. The model calculates constant-product swap output from explicit reserves and an exact normalized input amount, separates curve impact from fee impact, estimates USD slippage from an independently timestamped output-token price, adds explicit gas cost, and blocks stale observations, excessive reserve-share usage, excessive total impact, and uneconomic gas. It requires HTTPS source identifiers and explicit policy thresholds.
+
+This is a swap-only research quote, not an LP redemption calculator or executable DEX quote. It is not connected to live ingestion and does not change the unconditional ENTER block. Production integration still requires verified reserve semantics, token decimals, LP redemption amounts, routing, chain gas estimates, and transaction-level simulation.
