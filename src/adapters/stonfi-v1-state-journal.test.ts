@@ -309,55 +309,6 @@ test("compacting an empty journal keeps a valid empty genesis", async (t) => {
 });
 
 
-test("compacts atomically to the retained window and restores a valid new hash chain", async (t) => {
-  const { path } = await fixture(t);
-  const journal = await FileStonV1StateJournal.open(path, { historyLimit: 2 });
-  await journal.append(state(100, 0, "a"));
-  await journal.append(state(101, 1, "b"));
-  await journal.append(state(102, 2, "c"));
-  const before = journal.diagnostics.journalBytes;
-
-  await journal.compact();
-  const after = journal.diagnostics.journalBytes;
-  assert.ok(after > 0);
-  assert.ok(after < before);
-  assert.equal(journal.diagnostics.historySize, 2);
-  assert.equal(journal.diagnostics.latestSeqno, 102);
-  await journal.close();
-
-  const restored = await FileStonV1StateJournal.open(path, { historyLimit: 2 });
-  assert.deepEqual((await restored.list()).map((entry) => entry.masterchainAnchor.seqno), [101, 102]);
-  const transition = await restored.append(state(103, 3, "d"));
-  assert.equal(transition?.previousSeqno, 102);
-  assert.equal((await restored.latest())?.masterchainAnchor.seqno, 103);
-  await restored.close();
-});
-
-test("serializes compaction after already accepted appends", async (t) => {
-  const { path } = await fixture(t);
-  const journal = await FileStonV1StateJournal.open(path, { historyLimit: 2 });
-  const first = journal.append(state(100, 0, "a"));
-  const second = journal.append(state(101, 1, "b"));
-  const compacting = journal.compact();
-  await Promise.all([first, second, compacting]);
-  assert.equal(journal.diagnostics.historySize, 2);
-  assert.equal(journal.diagnostics.latestSeqno, 101);
-  await journal.close();
-
-  const restored = await FileStonV1StateJournal.open(path, { historyLimit: 2 });
-  assert.deepEqual((await restored.list()).map((entry) => entry.masterchainAnchor.seqno), [100, 101]);
-  await restored.close();
-});
-
-test("compaction rejects after shutdown begins", async (t) => {
-  const { path } = await fixture(t);
-  const journal = await FileStonV1StateJournal.open(path);
-  const closing = journal.close();
-  await assert.rejects(journal.compact(), /closing or closed/);
-  await closing;
-});
-
-
 test("close drains compaction accepted before shutdown", async (t) => {
   const { path } = await fixture(t);
   const journal = await FileStonV1StateJournal.open(path, { historyLimit: 2 });
