@@ -79,7 +79,7 @@ function parseInteger(value: string, name: string): string {
   const digits = /^0x/i.test(value) ? value.length - 2 : value.length;
   if (digits > 78) throw new Error(`TON Center stack ${name} exceeds the TVM integer range`);
   const parsed = BigInt(value);
-  if (parsed < 0n || parsed >= (1n << 257n)) {
+  if (parsed < 0n || parsed >= (1n << 256n)) {
     throw new Error(`TON Center stack ${name} exceeds the non-negative TVM integer range`);
   }
   return parsed.toString();
