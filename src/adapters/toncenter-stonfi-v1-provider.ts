@@ -310,8 +310,13 @@ export function createTonCenterStonV1ReadProvider(
       return pinned(value, anchorFor(seqno), executionBlock);
     },
     async getExpectedLiquidity(poolAddress, lpTokenAmountRaw, seqno) {
-      if (!/^(0|[1-9]\d*)$/.test(lpTokenAmountRaw)) {
-        throw new RangeError("lpTokenAmountRaw must be an atomic integer string");
+      if (typeof lpTokenAmountRaw !== "string"
+        || lpTokenAmountRaw.length > 78
+        || !/^(0|[1-9]\d*)$/.test(lpTokenAmountRaw)) {
+        throw new RangeError("lpTokenAmountRaw must be a bounded non-negative atomic integer string");
+      }
+      if (BigInt(lpTokenAmountRaw) >= (1n << 256n)) {
+        throw new RangeError("lpTokenAmountRaw exceeds the 256-bit raw amount limit");
       }
       const { result, executionBlock } = await runGetMethod(
         poolAddress,
