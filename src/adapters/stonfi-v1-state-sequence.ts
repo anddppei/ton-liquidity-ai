@@ -74,6 +74,32 @@ export function validateStonV1StateTransition(
     if (!state.token0WalletAudit || !state.token1WalletAudit) {
       fail(`${name} is missing token-wallet audit data`);
     }
+    if (state.token0WalletAddress === state.token1WalletAddress
+      || state.token0WalletAudit.jettonMasterAddress === state.token1WalletAudit.jettonMasterAddress) {
+      fail(`${name} token wallets and token masters must be distinct`);
+    }
+    for (const [index, audit, walletAddress, reserveRaw, collectedRaw, reconciliation] of [
+      [0, state.token0WalletAudit, state.token0WalletAddress, state.reserve0Raw, state.collectedProtocolFee0Raw, state.token0BalanceReconciliation],
+      [1, state.token1WalletAudit, state.token1WalletAddress, state.reserve1Raw, state.collectedProtocolFee1Raw, state.token1BalanceReconciliation],
+    ] as const) {
+      if (audit.walletAddress !== walletAddress || audit.ownerAddress !== state.poolAddress
+        || !audit.jettonMasterAddress.trim()) {
+        fail(`${name} token${index} wallet audit identity does not match the pool state`);
+      }
+      const reserve = atomic(reserveRaw, `${name} reserve${index}Raw`);
+      if (!/^(0|[1-9]\\d*)$/.test(collectedRaw) || !/^(0|[1-9]\\d*)$/.test(audit.balanceRaw)) {
+        fail(`${name} token${index} wallet accounting contains a malformed atomic amount`);
+      }
+      const collected = BigInt(collectedRaw);
+      const balance = BigInt(audit.balanceRaw);
+      const expected = reserve + collected;
+      if (balance !== expected || reconciliation.reserveRaw !== reserve.toString()
+        || reconciliation.collectedProtocolFeeRaw !== collected.toString()
+        || reconciliation.expectedWalletBalanceRaw !== expected.toString()
+        || reconciliation.observedWalletBalanceRaw !== balance.toString()) {
+        fail(`${name} token${index} wallet balance reconciliation is inconsistent`);
+      }
+    }
     const anchor = state.masterchainAnchor;
     if (!Number.isSafeInteger(anchor.seqno) || anchor.seqno < 0) {
       fail(`${name} masterchain seqno is invalid`);
