@@ -104,12 +104,12 @@ test("normalizes equivalent source URL spelling and rejects malformed timestamps
   const result = validateStonV1StateTransition(
     state(),
     state({
-      source: "https://toncenter.com/api/v2/",
+      source: "https://TONCENTER.com:443/api/v2",
       observedAt: "2026-12-27T13:00:01.000Z",
       masterchainAnchor: { seqno: 101, rootHash: "cd".repeat(32) },
     }),
   );
-  assert.equal(result.source, "https://toncenter.com/api/v2/");
+  assert.equal(result.source, "https://toncenter.com/api/v2");
   assert.throws(() => validateStonV1StateTransition(state(), state({
     observedAt: "not-a-date",
     masterchainAnchor: { seqno: 101, rootHash: "cd".repeat(32) },
