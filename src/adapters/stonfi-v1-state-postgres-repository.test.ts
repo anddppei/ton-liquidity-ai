@@ -118,7 +118,11 @@ test("rejects duplicate seqno, foreign pool, and writes after close", async () =
   const repository = new PostgresStonV1StateRepository(pool, { poolAddress: "pool-address" });
   await repository.append(state(100, 0, "a"));
   await assert.rejects(repository.append(state(100, 1, "a")), /duplicate masterchain snapshot/);
-  await assert.rejects(repository.append({ ...state(101, 1, "b"), poolAddress: "other-pool" }), /does not match repository scope/);
+  const foreign = state(101, 1, "b");
+  foreign.poolAddress = "other-pool";
+  foreign.token0WalletAudit.ownerAddress = "other-pool";
+  foreign.token1WalletAudit.ownerAddress = "other-pool";
+  await assert.rejects(repository.append(foreign), /does not match repository scope/);
   assert.equal(pool.rows.length, 1);
   await repository.close();
   await assert.rejects(repository.append(state(101, 1, "b")), /closing or closed/);
