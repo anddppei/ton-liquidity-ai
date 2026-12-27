@@ -9,7 +9,7 @@ const manifestUrl = import.meta.env.VITE_TONCONNECT_MANIFEST_URL
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
-    <TonConnectUIProvider manifestUrl={manifestUrl}>
+    <TonConnectUIProvider manifestUrl={manifestUrl} analytics={{ mode: "off" }}>
       <App />
     </TonConnectUIProvider>
   </React.StrictMode>,
