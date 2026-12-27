@@ -18,6 +18,9 @@ export interface CapitalSensitivityReport {
   scenarios: CapitalSensitivityPoint[];
   readyScenarios: number;
   blockedScenarios: number;
+  /** Conservative capital ceiling implied by the lowest observed TVL and policy. */
+  maxAllowedCapitalUsd: number | null;
+  maxTvlShareFraction: number;
 }
 
 /**
@@ -29,7 +32,7 @@ export function analyzeConstantProductCapitalSensitivity(
   bars: readonly ConstantProductBar[],
   capitalLevelsUsd: readonly number[],
   exitCostUsd = 0,
-  options: { feeShareMode?: FeeShareMode } = {},
+  options: { feeShareMode?: FeeShareMode; maxTvlShareFraction?: number } = {},
 ): CapitalSensitivityReport {
   if (bars.length === 0) throw new RangeError("At least one historical bar is required");
   if (capitalLevelsUsd.length === 0) throw new RangeError("At least one capital level is required");
@@ -48,9 +51,19 @@ export function analyzeConstantProductCapitalSensitivity(
     previousCapital = capital;
   }
 
+  const maxTvlShareFraction = options.maxTvlShareFraction ?? 1;
+  if (!Number.isFinite(maxTvlShareFraction) || maxTvlShareFraction <= 0 || maxTvlShareFraction > 1) {
+    throw new RangeError("maxTvlShareFraction must be greater than zero and at most one");
+  }
   const tvls = bars.map((bar) => bar.tvlUsd);
-  const minTvl = tvls.reduce((minimum, value) => Math.min(minimum, value), Number.POSITIVE_INFINITY);
-  const maxTvl = tvls.reduce((maximum, value) => Math.max(maximum, value), Number.NEGATIVE_INFINITY);
+  const validTvls = tvls.filter((value) => Number.isFinite(value) && value > 0);
+  const minTvl = validTvls.length === bars.length
+    ? validTvls.reduce((minimum, value) => Math.min(minimum, value), Number.POSITIVE_INFINITY)
+    : Number.NaN;
+  const maxTvl = validTvls.length === bars.length
+    ? validTvls.reduce((maximum, value) => Math.max(maximum, value), Number.NEGATIVE_INFINITY)
+    : Number.NaN;
+  const maxAllowedCapitalUsd = Number.isFinite(minTvl) ? minTvl * maxTvlShareFraction : null;
   const allocationPercent = (capitalUsd: number, tvlUsd: number): number | null => {
     if (!Number.isFinite(tvlUsd) || tvlUsd <= 0) return null;
     const percentage = capitalUsd / tvlUsd * 100;
@@ -60,6 +73,10 @@ export function analyzeConstantProductCapitalSensitivity(
     const allocationAtMinimumTvlPercent = allocationPercent(capitalUsd, minTvl);
     const allocationAtMaximumTvlPercent = allocationPercent(capitalUsd, maxTvl);
     try {
+      if (Number.isFinite(minTvl) && bars.some((bar) =>
+        capitalUsd > bar.tvlUsd * maxTvlShareFraction)) {
+        throw new Error(`Position exceeds configured TVL share limit (${maxTvlShareFraction * 100}% of interval TVL)`);
+      }
       const result = backtestConstantProduct(capitalUsd, [...bars], exitCostUsd, options);
       return {
         capitalUsd,
@@ -88,5 +105,7 @@ export function analyzeConstantProductCapitalSensitivity(
     scenarios,
     readyScenarios,
     blockedScenarios,
+    maxAllowedCapitalUsd,
+    maxTvlShareFraction,
   };
 }
