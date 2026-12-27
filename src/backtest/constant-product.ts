@@ -1,4 +1,5 @@
 import { constantProductIlPercent } from "../engine/yield.js";
+import { inspectConstantProductHistory } from "./data-quality.js";
 
 export interface ConstantProductBar {
   timestamp: string;
@@ -51,34 +52,19 @@ export function backtestConstantProduct(
   }
   if (bars.length === 0) throw new Error("At least one historical bar is required");
 
-  let previousTimestamp = Number.NEGATIVE_INFINITY;
+  const quality = inspectConstantProductHistory(bars, initialCapitalUsd);
+  if (quality.status === "blocked") {
+    throw new Error(`Historical data quality check failed: ${quality.issues
+      .filter((issue) => issue.severity === "error")
+      .map((issue) => issue.message)
+      .join("; ")}`);
+  }
+
   let feesEarnedUsd = 0;
   let rewardsEarnedUsd = 0;
   let costsUsd = exitCostUsd;
 
   for (const bar of bars) {
-    const timestamp = Date.parse(bar.timestamp);
-    if (!Number.isFinite(timestamp) || timestamp <= previousTimestamp) {
-      throw new Error("Historical bars must have valid, strictly increasing timestamps");
-    }
-    previousTimestamp = timestamp;
-    if (!Number.isFinite(bar.relativePriceRatio) || bar.relativePriceRatio <= 0) {
-      throw new Error("relativePriceRatio must be greater than zero");
-    }
-    for (const [name, value] of [
-      ["hodlValueUsd", bar.hodlValueUsd],
-      ["intervalVolumeUsd", bar.intervalVolumeUsd],
-      ["tvlUsd", bar.tvlUsd],
-      ["rewardUsd", bar.rewardUsd],
-      ["costsUsd", bar.costsUsd],
-    ] as const) {
-      if (!Number.isFinite(value) || value < 0) throw new Error(`${name} must be finite and non-negative`);
-    }
-    if (bar.tvlUsd === 0) throw new Error("tvlUsd must be greater than zero");
-    if (initialCapitalUsd > bar.tvlUsd) throw new Error("initial capital cannot exceed pool TVL in this simplified model");
-    if (!Number.isFinite(bar.feeRate) || bar.feeRate < 0 || bar.feeRate > 0.1) {
-      throw new Error("feeRate must be between zero and 0.1");
-    }
     feesEarnedUsd += bar.intervalVolumeUsd * bar.feeRate * (initialCapitalUsd / bar.tvlUsd);
     rewardsEarnedUsd += bar.rewardUsd;
     costsUsd += bar.costsUsd;
