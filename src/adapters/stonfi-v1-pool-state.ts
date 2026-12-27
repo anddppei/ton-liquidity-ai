@@ -160,7 +160,7 @@ export async function readVerifiedStonV1PoolState(input: {
   const state = await readStonV1PoolState({
     provider,
     poolAddress: input.poolAddress,
-    now: input.now,
+    ...(input.now ? { now: input.now } : {}),
   });
   const seqno = state.masterchainAnchor.seqno;
   const [token0Read, token1Read] = await Promise.all([
