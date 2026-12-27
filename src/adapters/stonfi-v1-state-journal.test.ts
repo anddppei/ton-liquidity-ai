@@ -356,3 +356,18 @@ test("compaction rejects after shutdown begins", async (t) => {
   await assert.rejects(journal.compact(), /closing or closed/);
   await closing;
 });
+
+
+test("close drains compaction accepted before shutdown", async (t) => {
+  const { path } = await fixture(t);
+  const journal = await FileStonV1StateJournal.open(path, { historyLimit: 2 });
+  await journal.append(state(100, 0, "a"));
+  await journal.append(state(101, 1, "b"));
+  const compacting = journal.compact();
+  const closing = journal.close();
+  assert.equal((await compacting).recordsWritten, 2);
+  await closing;
+  const reopened = await FileStonV1StateJournal.open(path, { historyLimit: 2 });
+  assert.deepEqual((await reopened.list()).map((entry) => entry.masterchainAnchor.seqno), [100, 101]);
+  await reopened.close();
+});
