@@ -32,6 +32,10 @@ export interface ConstantProductStressResult {
     outperformanceUsd: number;
     feesEarnedUsd: number;
     totalCostsUsd: number;
+    maxDrawdownUsd: number;
+    maxDrawdownPercentagePoints: number;
+    worstIntervalPnlUsd: number;
+    positiveIntervalRatePercentagePoints: number;
   };
 }
 
@@ -83,6 +87,22 @@ export function stressTestConstantProduct(
     scenario.additionalExitCostUsd,
   );
 
+  const deltas = [
+    stressed.finalLpValueUsd - baseline.finalLpValueUsd,
+    stressed.lpReturnPercent - baseline.lpReturnPercent,
+    stressed.finalHodlValueUsd - baseline.finalHodlValueUsd,
+    stressed.outperformanceUsd - baseline.outperformanceUsd,
+    stressed.feesEarnedUsd - baseline.feesEarnedUsd,
+    stressed.costsUsd - baseline.costsUsd,
+    stressed.maxDrawdownUsd - baseline.maxDrawdownUsd,
+    stressed.maxDrawdownPercent - baseline.maxDrawdownPercent,
+    stressed.worstIntervalPnlUsd - baseline.worstIntervalPnlUsd,
+    (stressed.positiveIntervalRate - baseline.positiveIntervalRate) * 100,
+  ];
+  if (!deltas.every(Number.isFinite)) {
+    throw new RangeError("Stress comparison arithmetic overflowed");
+  }
+
   return {
     scenario: scenario.name,
     assumptions: {
@@ -101,7 +121,11 @@ export function stressTestConstantProduct(
       hodlValueUsd: stressed.finalHodlValueUsd - baseline.finalHodlValueUsd,
       outperformanceUsd: stressed.outperformanceUsd - baseline.outperformanceUsd,
       feesEarnedUsd: stressed.feesEarnedUsd - baseline.feesEarnedUsd,
-      totalCostsUsd: stressed.costsUsd - baseline.costsUsd,
+      totalCostsUsd: deltas[5]!,
+      maxDrawdownUsd: deltas[6]!,
+      maxDrawdownPercentagePoints: deltas[7]!,
+      worstIntervalPnlUsd: deltas[8]!,
+      positiveIntervalRatePercentagePoints: deltas[9]!,
     },
   };
 }
