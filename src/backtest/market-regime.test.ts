@@ -46,7 +46,7 @@ test("liquidity stress has priority while preserving trend and volatility axes",
 });
 
 test("uses a rolling trailing window rather than observations older than the window", () => {
-  const result = classifyMarketRegimes(observations([1, 1.5, 1.01, 1.02]), {
+  const result = classifyMarketRegimes(observations([1, 1.5, 1.49, 1.5]), {
     windowSize: 3, trendThreshold: 0.03,
   });
   assert.equal(result[3]!.trend, "sideways");
