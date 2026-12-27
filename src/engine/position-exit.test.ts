@@ -124,6 +124,20 @@ test("rejects tampered quote outputs even when aggregate proceeds still balance"
   }), /quote arithmetic is inconsistent/);
 });
 
+test("keeps oversized but arithmetically valid exit quotes blocked instead of throwing", () => {
+  const token0 = leg("TON", 20_000, 0.1);
+  const token1 = leg("GRAM", 20, 0.1);
+  assert.equal(token0.quote.status, "blocked");
+  const result = assessConstantProductPositionExit({
+    token0,
+    token1,
+    initialCostBasisUsd: 25,
+  });
+  assert.equal(result.status, "blocked");
+  assert.equal(result.netPnlUsd, null);
+  assert.ok(result.reasons.some((reason) => reason.includes("input-side pool reserves")));
+});
+
 test("rejects quote status/reason contradictions", () => {
   const token0 = leg("TON", 10, 0.1);
   const token1 = leg("GRAM", 20, 0.1);
