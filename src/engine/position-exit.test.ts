@@ -137,7 +137,12 @@ test("rejects altered provenance, source URLs and freshness metadata", () => {
     initialCostBasisUsd: 25,
   }), /valid HTTPS source URL/);
   assert.throws(() => assessConstantProductPositionExit({
-    token0: { ...token0, quote: { ...token0.quote, maxQuoteAgeMs: 1 } },
+    token0: { ...token0, quote: {
+      ...token0.quote,
+      observedAt: new Date(nowMs - 120_000).toISOString(),
+      quoteAgeMs: 120_000,
+      maxQuoteAgeMs: 1,
+    } },
     token1,
     initialCostBasisUsd: 25,
   }), /cannot be ready with stale or future-dated observations/);
