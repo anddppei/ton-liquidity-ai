@@ -309,7 +309,7 @@ export class FileStonV1StateJournal implements StonV1StateRepository {
         lines.push(JSON.stringify(record));
         previousHash = hash;
       }
-      const content = lines.length > 0 ? `${lines.join("\\n")}\\n` : "";
+      const content = lines.length > 0 ? `${lines.join("\n")}\n` : "";
       const nextBytes = Buffer.byteLength(content, "utf8");
       if (nextBytes > this.maxJournalBytes) {
         throw new Error("Retained STON.fi V1 history exceeds configured journal capacity");
