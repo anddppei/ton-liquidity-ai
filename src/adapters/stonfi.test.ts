@@ -9,13 +9,13 @@ const raw: StonPoolRecord = {
 
 test("STON.fi discovery safely ignores malformed provider records", async () => {
   const payload = { pool_list: [raw, null, { address: "bad", deprecated: false }, { ...raw, deprecated: true }] };
-  const fetcher: typeof fetch = async () => new Response(JSON.stringify(payload), { status: 200 });
+  const fetcher: typeof fetch = async () => new Response(JSON.stringify(payload), { status: 200, headers: { "content-type": "application/json" } });
   const pools = await fetchStonPools(fetcher);
   assert.equal(pools.length, 1);
   assert.equal(pools[0]?.address, raw.address);
 });
 test("STON.fi discovery rejects an unexpected response schema", async () => {
-  const fetcher: typeof fetch = async () => new Response(JSON.stringify({ pools: [] }), { status: 200 });
+  const fetcher: typeof fetch = async () => new Response(JSON.stringify({ pools: [] }), { status: 200, headers: { "content-type": "application/json" } });
   await assert.rejects(() => fetchStonPools(fetcher), /pool_list schema/);
 });
 test("STON.fi normalization requires explicit fee unit resolver", () => {
