@@ -144,3 +144,6 @@ The result exposes:
 - `positiveIntervalRate`: share of historical bar-to-bar marks with positive PnL, also before the terminal exit cost.
 
 These are risk diagnostics for the same simplified constant-product scenario, not a transaction-level portfolio equity simulation. They inherit the fixed initial-capital/TVL fee-share proxy and do not model changing LP shares, compounding, exact redemption, or intrabar paths. Drawdown based on bar closes can miss losses within an interval. A one-time exit cost affects terminal equity/drawdown but is not assigned to a historical interval. Arithmetic overflow now blocks the backtest rather than returning non-finite PnL or risk metrics.
+
+
+Stress comparisons now include changes in maximum drawdown (USD and percentage points), worst marked interval PnL, and positive marked-interval rate (percentage points), in addition to terminal value, return, fees, costs, and HODL outperformance. This makes risk deterioration visible even when a scenario's terminal return remains superficially acceptable. Deltas compare the same bar-close model; they do not capture intrabar drawdown or make the stress assumptions probabilistic.
