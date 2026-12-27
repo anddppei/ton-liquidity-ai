@@ -174,3 +174,8 @@ These checks reduce local corruption and lifecycle races; they do not provide di
 
 
 The observation boundary also performs a preflight repository-pool identity check before append, preventing accidental reuse of a repository already populated for another pool. This check is diagnostic; concurrent append ordering and transition validation must still be enforced atomically by the repository. Accepted transitions now expose `sequenceGap` and `skippedMasterchainBlocks` so callers cannot mistake a forward seqno jump for uninterrupted observation coverage.
+
+
+### Observation-loop repository isolation guard
+
+`observeStonV1PoolOnce` reads the repository's latest committed state before appending. If the repository already contains a different pool address, the observation is rejected without mutation. A failure to read the repository head also blocks the append. This catches accidental cross-pool wiring at the orchestration boundary; it does not replace the repository's required one-pool-per-instance contract or provide a distributed lock.
