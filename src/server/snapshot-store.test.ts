@@ -78,3 +78,34 @@ test("rejects invalid capacity limits", () => {
   assert.throws(() => acceptSnapshot(snapshot("2026-12-27T12:00:00Z"), store, 0), /positive safe integer/);
   assert.throws(() => acceptSnapshot(snapshot("2026-12-27T12:00:00Z"), store, 1.2), /positive safe integer/);
 });
+
+test("retains a bounded per-pool observation history in chronological order", () => {
+  const store = new InMemorySnapshotStore(2);
+  for (const second of [0, 1, 2]) {
+    const timestamp = `2026-12-27T12:00:0${second}Z`;
+    assert.deepEqual(acceptSnapshot(snapshot(timestamp), store, 1), { accepted: true });
+  }
+  assert.deepEqual(store.history("pool-1").map((entry) => entry.observedAt), [
+    "2026-12-27T12:00:01Z",
+    "2026-12-27T12:00:02Z",
+  ]);
+  assert.equal(store.history("pool-1", 1)[0]?.observedAt, "2026-12-27T12:00:02Z");
+  assert.deepEqual(store.history("missing-pool"), []);
+});
+
+test("history results are defensive copies and invalid history limits fail closed", () => {
+  const store = new InMemorySnapshotStore(2);
+  store.set("pool-1", snapshot("2026-12-27T12:00:00Z"));
+  const history = store.history("pool-1");
+  history[0]!.tvlUsd = 0;
+  assert.equal(store.history("pool-1")[0]?.tvlUsd, 100_000);
+  assert.deepEqual(store.history("pool-1", Number.NaN), []);
+  assert.deepEqual(store.history("pool-1", Number.POSITIVE_INFINITY), []);
+  assert.deepEqual(store.history("pool-1", -1), []);
+});
+
+test("rejects invalid per-pool history capacities", () => {
+  for (const limit of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+    assert.throws(() => new InMemorySnapshotStore(limit), /positive safe integer/);
+  }
+});
