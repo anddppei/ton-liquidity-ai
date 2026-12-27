@@ -9,6 +9,7 @@ import {
   type StonV1StateTransition,
 } from "./stonfi-v1-state-sequence.js";
 import { StonV1StateHistory } from "./stonfi-v1-state-history.js";
+import type { StonV1StateRepository } from "./stonfi-v1-state-repository.js";
 
 interface JournalRecord {
   version: 1;
@@ -54,7 +55,7 @@ function isRecord(value: unknown): value is JournalRecord {
  * requires operator verification before manual removal. This is not a cloud DB,
  * a cryptographic TON proof, or protection against an attacker rewriting the file.
  */
-export class FileStonV1StateJournal {
+export class FileStonV1StateJournal implements StonV1StateRepository {
   private readonly history: StonV1StateHistory;
   private readonly filePath: string;
   private readonly lockPath: string;
