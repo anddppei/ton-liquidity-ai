@@ -18,3 +18,8 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      - name: Build Telegram Mini App
+        run: |
+          cd web
+          npm install
+          npm run build
