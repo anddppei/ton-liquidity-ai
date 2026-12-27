@@ -152,8 +152,10 @@ test("rejects mixed pool versions or provider sources in one retained history", 
   });
   assert.equal(sourceResult.status, "invalid_data");
 
-  const changedVersion = state(101, "2026-12-27T13:00:55.000Z");
-  changedVersion.version = "v2";
+  const changedVersion = {
+    ...state(101, "2026-12-27T13:00:55.000Z"),
+    version: "v2",
+  } as unknown as StonV1VerifiedPoolState;
   const versionResult = await assessStonV1ObservationHealth({
     repository: repository([
       state(100, "2026-12-27T13:00:50.000Z"),
