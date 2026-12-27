@@ -156,7 +156,9 @@ These checks reduce local corruption and lifecycle races; they do not provide di
 
 ## STON.fi V1 state repository boundary
 
-`stonfi-v1-state-repository.ts` defines the asynchronous `StonV1StateRepository` contract for append, latest-state reads, history reads, and close. All reads are Promise-based so a future PostgreSQL implementation can query durable state without exposing synchronous database access. `FileStonV1StateJournal` implements this contract for a single pool per journal file. The contract does not itself guarantee transactionality: a remote implementation must serialize/lock per pool, validate against the committed head, and commit history plus head atomically. The current file journal remains single-process/single-writer and is not a distributed repository.
+`stonfi-v1-state-repository.ts` defines the asynchronous `StonV1StateRepository` contract for append, latest-state reads, history reads, and close. All reads are Promise-based so a future PostgreSQL implementation can query durable state without exposing synchronous database access. The contract now makes its consistency semantics explicit: the first append validates a complete snapshot; later appends validate a forward transition from the latest committed state; a rejected append must not mutate visible history; successful appends become visible only after durable persistence; concurrent writes preserve invocation order; and reads return defensive copies. `list()` is bounded by configured retention and returns retained entries oldest-first. `close()` is idempotent, drains accepted writes, and rejects later appends.
+
+`FileStonV1StateJournal` implements this contract for one pool per journal file. A remote implementation must serialize/lock per pool, validate against the committed head, and commit history plus head atomically. The current file journal remains single-process/single-writer and is not a distributed repository. The interface contract is not a substitute for conformance tests against each concrete implementation.
 
 
 ## Proposed PostgreSQL persistence for STON.fi V1
