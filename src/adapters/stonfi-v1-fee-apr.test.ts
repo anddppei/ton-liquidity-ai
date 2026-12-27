@@ -71,7 +71,7 @@ test("rejects unreconciled state, token-order mismatch and invalid LP fee", () =
   assert.throws(() => estimateStonV1FeeApr({
     poolId: "canonical-pool-1", pool: { ...pool, lpFeeRate: 0.2 },
     valuation, volume, maxTimestampSkewMs: 1_000,
-  }), /fee rate is invalid/);
+  }), /does not match its raw on-chain component/);
 });
 
 test("inherits the timestamp alignment guard from the canonical fee APR calculator", () => {
