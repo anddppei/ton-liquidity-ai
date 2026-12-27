@@ -76,3 +76,10 @@ This is a structural and freshness gate, not provider authentication or proof of
 Added `src/adapters/stonfi-v1-redemption.ts` with tests. It converts raw atomic-unit values from the official SDK V1 `PoolV1.getExpectedLiquidity` getter into the normalized LP redemption observation contract. It requires explicit pool/token identity, token and LP decimals, the user's LP amount, total LP supply, both expected token outputs, a timestamp, and a source URL. The generic LP redemption gate then applies freshness and position-share limits before the result can reach whole-position exit accounting.
 
 This is read-only normalization only: no SDK dependency, RPC call, wallet connection, burn transaction, or live provider integration was added. The adapter is V1-only; other STON.fi contract versions require their own independently verified implementation. The user LP balance, total supply, token decimals, getter outputs, and observation timestamp must be read from compatible chain state. Conversion uses JavaScript number arithmetic and is not suitable for arbitrary-precision financial settlement.
+
+
+## STON.fi V1 coherent redemption snapshot gate
+
+Added `src/adapters/stonfi-v1-redemption-snapshot.ts` with tests. It composes the existing V1 atomic-unit normalizer with additional structural checks: the LP wallet address must match the expected wallet, its owner must match the requested owner, its jetton master must be the pool/minter, the getter must target that same pool, and all three reads must carry the same non-empty provider-defined block anchor. The exact LP amount passed to the expected-liquidity getter must match the position amount and fit within both the wallet balance and total LP supply.
+
+This does not fetch data, derive the expected LP wallet address, authenticate the RPC provider, or prove that a provider's block identifier is canonical. The caller must independently verify wallet derivation against the pool minter and obtain all reads from a trusted provider at the same chain state. A matching block label is a consistency requirement, not cryptographic proof. No wallet signature, burn, transaction, or live trading path is introduced.
