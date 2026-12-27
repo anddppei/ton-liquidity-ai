@@ -6,7 +6,7 @@ import { assessPool } from "./decision.js";
 import { paperPnl, markToMarket } from "../paper/ledger.js";
 
 const freshPool: PoolSnapshot = {
-  poolId: "test-pool", dex: "stonfi", token0: "TON", token1: "USDT",
+  poolId: "test-pool", dex: "stonfi", poolCurve: "constant_product", token0: "TON", token1: "USDT",
   tvlUsd: 100_000, volume24hUsd: 50_000, feeRate: 0.003,
   rewardApr: 2, volatility30d: 10, observedAt: new Date().toISOString(), source: "https://unit.test/pool",
 };
