@@ -10,9 +10,13 @@ export function assessPoolRisk(pool: PoolSnapshot): RiskAssessment {
   else if (ageMs > 15 * 60_000) { score += 25; warnings.push("Snapshot is older than 15 minutes"); }
   else if (ageMs > 5 * 60_000) { score += 10; warnings.push("Snapshot is older than 5 minutes"); }
 
-  if (pool.tvlUsd < 10_000) { score += 30; warnings.push("Very low TVL; exit liquidity may be limited"); }
+  if (!Number.isFinite(pool.tvlUsd) || pool.tvlUsd <= 0) { score += 40; warnings.push("Invalid TVL"); }
+  else if (pool.tvlUsd < 10_000) { score += 30; warnings.push("Very low TVL; exit liquidity may be limited"); }
   else if (pool.tvlUsd < 50_000) { score += 15; warnings.push("Low TVL"); }
-  if (pool.volume24hUsd < 1_000) { score += 20; warnings.push("Very low 24h volume"); }
+
+  if (!Number.isFinite(pool.volume24hUsd) || pool.volume24hUsd < 0) { score += 30; warnings.push("Invalid 24h volume"); }
+  else if (pool.volume24hUsd < 1_000) { score += 20; warnings.push("Very low 24h volume"); }
+
   if (pool.volatility30d === undefined) { score += 15; warnings.push("30d volatility unavailable"); }
   else if (!Number.isFinite(pool.volatility30d) || pool.volatility30d < 0) { score += 25; warnings.push("Invalid volatility input"); }
   else if (pool.volatility30d > 100) { score += 25; warnings.push("Extremely high reported volatility"); }
