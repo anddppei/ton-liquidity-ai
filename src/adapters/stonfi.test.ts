@@ -42,3 +42,26 @@ test("STON.fi curve inference never assumes constant product from missing metada
   assert.equal(inferStonPoolCurve({ ...raw, amp: "1000", w0: "500000" }), "weighted_stable_swap");
   assert.equal(inferStonPoolCurve({ ...raw, w0: "500000" }), "weighted_constant_product");
 });
+
+test("STON.fi discovery rejects an oversized declared response before parsing", async () => {
+  const fetcher: typeof fetch = async () => new Response("{}", {
+    status: 200,
+    headers: { "content-length": String(9 * 1024 * 1024), "content-type": "application/json" },
+  });
+  await assert.rejects(() => fetchStonPools(fetcher), /size limit/);
+});
+test("STON.fi discovery rejects non-JSON provider responses", async () => {
+  const fetcher: typeof fetch = async () => new Response("<html>error</html>", {
+    status: 200,
+    headers: { "content-type": "text/html" },
+  });
+  await assert.rejects(() => fetchStonPools(fetcher), /content type/);
+});
+test("STON.fi discovery rejects an excessive number of pool records", async () => {
+  const records = Array.from({ length: 10_001 }, () => raw);
+  const fetcher: typeof fetch = async () => new Response(JSON.stringify({ pool_list: records }), {
+    status: 200,
+    headers: { "content-type": "application/json" },
+  });
+  await assert.rejects(() => fetchStonPools(fetcher), /record limit/);
+});
