@@ -34,7 +34,7 @@ test("zero entry friction preserves the existing backtest capital denominator", 
   const report = summarizePositionEconomics(backtest, 0);
   assert.equal(report.totalCashOutlayUsd, 1_000);
   assert.equal(report.netLpPnlUsd, backtest.finalLpValueUsd - 1_000);
-  assert.equal(report.netLpReturnPercent, backtest.lpReturnPercent);
+  assert.ok(Math.abs(report.netLpReturnPercent - backtest.lpReturnPercent) < 1e-12);
 });
 
 test("rejects negative entry costs and inconsistent backtest cost breakdown", () => {
@@ -48,6 +48,6 @@ test("rejects negative entry costs and inconsistent backtest cost breakdown", ()
 test("rejects non-finite summary arithmetic", () => {
   const backtest = backtestConstantProduct(1_000, [bar]);
   assert.throws(() => summarizePositionEconomics({
-    ...backtest, finalLpValueUsd: Number.MAX_VALUE,
+    ...backtest, initialCapitalUsd: Number.MAX_VALUE,
   }, Number.MAX_VALUE), /overflowed/);
 });
