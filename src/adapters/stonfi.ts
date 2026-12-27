@@ -1,4 +1,4 @@
-import type { PoolSnapshot } from "../domain/types.js";
+import type { PoolCurve, PoolSnapshot } from "../domain/types.js";
 
 export interface StonPoolRecord {
   address: string;
@@ -48,11 +48,14 @@ export async function fetchStonPools(fetcher: typeof fetch = fetch): Promise<Sto
 export function normalizeStonPool(
   raw: StonPoolRecord,
   feeRateResolver: (rawLpFee: string) => number | null,
+  poolCurveResolver: (raw: StonPoolRecord) => PoolCurve,
   observedAt: string,
 ): PoolSnapshot {
   const tvlUsd = Number(raw.lp_total_supply_usd);
   const volume24hUsd = Number(raw.volume_24h_usd);
   const feeRate = feeRateResolver(raw.lp_fee);
+  const poolCurve = poolCurveResolver(raw);
+  if (!["constant_product", "stable_swap", "weighted_stable_swap", "weighted_constant_product", "concentrated", "unknown"].includes(poolCurve)) throw new Error("STON.fi pool curve could not be verified");
   if (!Number.isFinite(Date.parse(observedAt))) throw new Error("A verified provider observation timestamp is required");
   if (!Number.isFinite(tvlUsd) || tvlUsd <= 0) throw new Error("STON.fi pool has no valid USD TVL");
   if (!Number.isFinite(volume24hUsd) || volume24hUsd < 0) throw new Error("STON.fi pool has no valid 24h USD volume");
@@ -62,6 +65,7 @@ export function normalizeStonPool(
   return {
     poolId: raw.address,
     dex: "stonfi",
+    poolCurve,
     token0: raw.token0_address,
     token1: raw.token1_address,
     tvlUsd,
