@@ -216,12 +216,13 @@ export function evaluateWalkForwardByRegime(
     let foldExcluded = 0;
 
     for (let offset = 0; offset < fold.testing.length; offset += 1) {
-      const bar = fold.testing[offset]!;
-      const index = indexByTimestamp.get(bar.timestamp);
+      const foldBar = fold.testing[offset]!;
+      const index = indexByTimestamp.get(foldBar.timestamp);
       if (index === undefined || index !== firstTestIndex + offset ||
-          bars[index]!.timestamp !== bar.timestamp) {
+          bars[index]!.timestamp !== foldBar.timestamp) {
         throw new Error("Fold testing bars must be a contiguous slice of the source history");
       }
+      const bar = bars[index]!;
       if (seenTestIndices.has(index)) {
         throw new Error("Walk-forward test windows must not overlap");
       }
@@ -308,10 +309,10 @@ export function evaluateWalkForwardByRegime(
       evaluatedRegimeIntervals: fold.testing.length - foldExcluded,
       excludedInsufficientRegimeIntervals: foldExcluded,
       lpPnlUsd: foldLpPnls.reduce((sum, pnl) => sum + pnl, 0),
-      hodlPnlUsd: fold.testing.reduce((sum, bar, offset) =>
-        sum + bar.hodlValueUsd - bars[firstTestIndex! + offset - 1]!.hodlValueUsd, 0),
+      hodlPnlUsd: fold.testing.reduce((sum, _bar, offset) =>
+        sum + bars[firstTestIndex + offset]!.hodlValueUsd - bars[firstTestIndex + offset - 1]!.hodlValueUsd, 0),
       outperformanceUsd: foldLpPnls.reduce((sum, pnl, offset) =>
-        sum + pnl - (fold.testing[offset]!.hodlValueUsd - bars[firstTestIndex! + offset - 1]!.hodlValueUsd), 0),
+        sum + pnl - (bars[firstTestIndex + offset]!.hodlValueUsd - bars[firstTestIndex + offset - 1]!.hodlValueUsd), 0),
       maxDrawdownUsd: overallRisk.maxDrawdownUsd,
       maxDrawdownPct: overallRisk.maxDrawdownPct,
       lpIntervalPnlStdDevUsd: overallRisk.pnlStdDevUsd,
