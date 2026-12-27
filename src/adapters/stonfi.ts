@@ -1,0 +1,62 @@
+import type { PoolSnapshot } from "../domain/types.js";
+
+export interface StonPoolRecord {
+  address: string;
+  token0_address: string;
+  token1_address: string;
+  lp_fee: string;
+  lp_total_supply_usd: string | null;
+  volume_24h_usd: string | null;
+  deprecated: boolean;
+  is_locked?: boolean | null;
+}
+
+export interface StonPoolResponse { pool_list: StonPoolRecord[] }
+
+/** Fetch raw pool metadata from the official STON.fi REST API. */
+export async function fetchStonPools(fetcher: typeof fetch = fetch): Promise<StonPoolRecord[]> {
+  const response = await fetcher("https://api.ston.fi/v1/pools", {
+    headers: { accept: "application/json" },
+    signal: AbortSignal.timeout(12_000),
+  });
+  if (!response.ok) throw new Error(`STON.fi API returned HTTP ${response.status}`);
+  const body: unknown = await response.json();
+  if (!body || typeof body !== "object" || !Array.isArray((body as Record<string, unknown>).pool_list)) {
+    throw new Error("STON.fi response does not match expected pool_list schema");
+  }
+  return (body as StonPoolResponse).pool_list.filter((pool) =>
+    typeof pool.address === "string" && typeof pool.token0_address === "string"
+    && typeof pool.token1_address === "string" && typeof pool.lp_fee === "string"
+    && !pool.deprecated && pool.is_locked !== true
+  );
+}
+
+/**
+ * Convert only when the caller supplies a verified lp_fee unit conversion.
+ * STON.fi's fee field must not be guessed as a decimal or percent.
+ */
+export function normalizeStonPool(
+  raw: StonPoolRecord,
+  feeRateResolver: (rawLpFee: string) => number | null,
+  observedAt = new Date().toISOString(),
+): PoolSnapshot {
+  const tvlUsd = Number(raw.lp_total_supply_usd);
+  const volume24hUsd = Number(raw.volume_24h_usd);
+  const feeRate = feeRateResolver(raw.lp_fee);
+  if (!Number.isFinite(tvlUsd) || tvlUsd <= 0) throw new Error("STON.fi pool has no valid USD TVL");
+  if (!Number.isFinite(volume24hUsd) || volume24hUsd < 0) throw new Error("STON.fi pool has no valid 24h USD volume");
+  if (feeRate === null || !Number.isFinite(feeRate) || feeRate < 0 || feeRate > 0.1) {
+    throw new Error("STON.fi LP fee cannot be safely normalized; verify fee units first");
+  }
+  return {
+    poolId: raw.address,
+    dex: "stonfi",
+    token0: raw.token0_address,
+    token1: raw.token1_address,
+    tvlUsd,
+    volume24hUsd,
+    feeRate,
+    observedAt,
+    source: "https://api.ston.fi/v1/pools",
+  };
+}
