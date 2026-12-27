@@ -8,14 +8,20 @@ export interface PoolSnapshot {
   poolCurve: PoolCurve;
   token0: string;
   token1: string;
+  /** USD TVL and 24h volume must use a consistent valuation timestamp. */
   tvlUsd: number;
   volume24hUsd: number;
-  /** LP-distributed fee fraction only (not the total swap fee or protocol share). */
+  /** LP-distributed fee fraction only (not total swap fee or protocol share); 0.002 = 0.20%. */
   feeRate: number;
+  /** Provider-reported APR in percent units, for comparison only. */
   aprReported?: number;
+  /** LP-attributable reward APR in percent units, not total farm APR. */
   rewardApr?: number;
+  /** 30d realized volatility: standard deviation of daily log returns, in percent units. */
   volatility30d?: number;
+  /** Provider observation time in ISO 8601 format. */
   observedAt: string;
+  /** HTTPS URL identifying the provider/source of this snapshot. */
   source: string;
 }
 
