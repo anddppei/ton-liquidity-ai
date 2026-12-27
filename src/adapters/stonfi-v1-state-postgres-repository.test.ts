@@ -49,6 +49,10 @@ class MemoryPgPool implements StonV1SqlPool {
           return { rows: [], rowCount: null };
         }
         if (sql.startsWith("SELECT pg_advisory_xact_lock")) return { rows: [], rowCount: 1 };
+        if (sql.startsWith("SELECT state FROM stonfi_v1_state_history") && sql.includes("ORDER BY masterchain_seqno ASC")) {
+          const rows = this.rows.filter((item) => item.poolAddress === values[0]).sort((a, b) => a.masterchainAnchor.seqno - b.masterchainAnchor.seqno);
+          return { rows: rows.map((item) => ({ state: item })) as unknown as T[], rowCount: rows.length };
+        }
         if (sql.startsWith("SELECT state FROM stonfi_v1_state_history")) {
           const rows = this.rows.filter((item) => item.poolAddress === values[0]).sort((a, b) => b.masterchainAnchor.seqno - a.masterchainAnchor.seqno);
           return { rows: rows[0] ? [{ state: rows[0] }] as unknown as T[] : [], rowCount: rows.length ? 1 : 0 };
@@ -73,10 +77,6 @@ class MemoryPgPool implements StonV1SqlPool {
         if (sql.startsWith("SELECT h.state FROM stonfi_v1_state_heads")) {
           const item = this.rows.find((row) => row.poolAddress === values[0] && row.masterchainAnchor.seqno === this.head);
           return { rows: item ? [{ state: item }] as unknown as T[] : [], rowCount: item ? 1 : 0 };
-        }
-        if (sql.startsWith("SELECT state FROM stonfi_v1_state_history")) {
-          const rows = this.rows.filter((item) => item.poolAddress === values[0]).sort((a, b) => a.masterchainAnchor.seqno - b.masterchainAnchor.seqno);
-          return { rows: rows.map((item) => ({ state: item })) as unknown as T[], rowCount: rows.length };
         }
         throw new Error(`Unexpected SQL: ${sql}`);
       },
