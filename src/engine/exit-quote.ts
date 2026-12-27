@@ -167,7 +167,7 @@ export function quoteConstantProductExit(
     reserveInAfter, reserveOutAfter, invariantBefore, invariantAfter, effectiveExecutionPrice,
     reserveOutDepletionFraction].every(Number.isFinite)
     || amountOut <= 0 || reserveInAfter <= 0 || reserveOutAfter <= 0 || invariantBefore <= 0
-    || invariantAfter < invariantBefore - 1e-10 * Math.max(1, invariantBefore)
+    || invariantAfter < invariantBefore * (1 - 1e-10)
     || effectiveExecutionPrice <= 0 || reserveOutDepletionFraction <= 0 || reserveOutDepletionFraction >= 1
     || totalPriceImpactFraction < 0 || totalPriceImpactFraction > 1) {
     throw new RangeError("Exit quote calculation produced an invalid result");
