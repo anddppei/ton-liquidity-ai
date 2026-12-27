@@ -107,11 +107,11 @@ export class FileStonV1StateJournal implements StonV1StateRepository {
     return this.history.size;
   }
 
-  latest(): StonV1VerifiedPoolState | undefined {
+  async latest(): Promise<StonV1VerifiedPoolState | undefined> {
     return this.history.latest();
   }
 
-  list(): StonV1VerifiedPoolState[] {
+  async list(): Promise<StonV1VerifiedPoolState[]> {
     return this.history.list();
   }
 
