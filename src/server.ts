@@ -1,7 +1,6 @@
 import "dotenv/config";
 import { createServer } from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import type { PoolSnapshot } from "./domain/types.js";
 import { assessPool } from "./engine/decision.js";
 import { MemoryPaperLedger } from "./paper/ledger.js";
 import { isSnapshot } from "./server/validation.js";
