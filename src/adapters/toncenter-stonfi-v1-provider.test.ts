@@ -315,7 +315,7 @@ test("TON Center provider bounds getter integers to non-negative TVM 257-bit val
     return createTonCenterStonV1ReadProvider({ fetchImpl });
   };
 
-  const maximum = ((1n << 257n) - 1n).toString();
+  const maximum = ((1n << 256n) - 1n).toString();
   const validProvider = makeProvider(maximum);
   const anchor = await validProvider.getMasterchainAnchor();
   const valid = await validProvider.getLpMinterData(pool, anchor.seqno);
@@ -328,7 +328,7 @@ test("TON Center provider bounds getter integers to non-negative TVM 257-bit val
     /exceeds the TVM integer range/,
   );
 
-  const outOfRangeProvider = makeProvider((1n << 257n).toString());
+  const outOfRangeProvider = makeProvider((1n << 256n).toString());
   const outOfRangeAnchor = await outOfRangeProvider.getMasterchainAnchor();
   await assert.rejects(
     outOfRangeProvider.getLpMinterData(pool, outOfRangeAnchor.seqno),
