@@ -131,3 +131,10 @@ The integrated fee APR helper also re-checks its runtime inputs before annualiza
 `stonfi-v1-state-sequence.ts` validates two already wallet-reconciled V1 pool states before a caller appends the newer observation to a research history. It binds the transition to the same pool address, canonical HTTPS provider endpoint, token masters in exact token order, and token-wallet addresses. It rejects duplicate or regressing masterchain seqnos, conflicting roots at one seqno, non-increasing observation timestamps, and snapshots without both successful wallet-balance reconciliations.
 
 Accepted transitions report the seqno gap, elapsed observation time, and exact atomic reserve deltas. A seqno gap is diagnostic rather than an automatic rejection because a pool need not update in every masterchain block. This validator does not prove canonical chain history, detect all reorgs, authenticate the RPC provider, or verify state proofs; it is a strict consistency boundary for caller-managed history. It must not be interpreted as a live feed or an execution authorization.
+
+
+## STON.fi V1 validated state history
+
+`stonfi-v1-state-history.ts` provides a bounded process-local history for verified V1 snapshots. The first snapshot is retained; every subsequent append must pass `validateStonV1StateTransition` against the latest retained state before any mutation occurs. Rejected transitions leave history unchanged. Returned snapshots are defensive copies, including nested anchor, wallet-audit, and reconciliation objects.
+
+This history is an adapter-level research primitive and is not yet wired to the generic HTTP ingestion store. It is not durable across process restarts. A production integration must persist the state and its masterchain anchor atomically and define explicit reorg/finality handling; the current sequence validator alone does not establish cryptographic canonicality.
