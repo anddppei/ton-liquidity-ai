@@ -16,6 +16,12 @@ A provider adapter should:
 The normalized `feeRate` must be the LP-distributed fee component only. STON.fi documents a default total swap fee of 0.3%, split into 0.2% for LPs and 0.1% for the protocol. Do not annualize the total fee as LP income. On-chain V1/V2 pool data expresses fee ratios using a 10,000 denominator; still verify API field/version semantics before configuring the resolver.
 
 
+## STON.fi V1 PostgreSQL repository
+
+`PostgresStonV1StateRepository` implements the asynchronous state-repository boundary using a node-postgres-compatible pool supplied by the application. It is scoped to one configured pool address, validates every candidate against the committed head while holding a transaction-scoped PostgreSQL advisory lock, and atomically inserts immutable history, advances the head, and prunes to the configured retained window. Failed transactions roll back all changes. The adapter does not own or close the shared database pool.
+
+Apply `docs/stonfi-v1-state-postgres-schema.sql` before using the adapter. The repository is not wired into server startup and no PostgreSQL driver, credentials, managed database, or deployment has been provisioned in this project. The schema and adapter provide a persistence implementation, not a live production database connection. Provider-reported getter data is still not cryptographic TON state proof or finality.
+
 ## STON.fi V1 LP redemption observations
 
 `stonfi-v1-redemption.ts` normalizes raw atomic-unit outputs from the official SDK's V1 `PoolV1.getExpectedLiquidity` getter. It requires the caller to provide the matching pool and token addresses, token/LP decimals, user LP amount, total LP supply, both getter outputs, an observation timestamp, and the HTTPS RPC/source URL. It does not submit a burn transaction or contact a wallet.
