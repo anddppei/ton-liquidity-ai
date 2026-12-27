@@ -28,3 +28,9 @@ The helper is intentionally version-scoped to STON.fi V1. Do not pass V2/V2.1/V2
 Use `normalizeStonV1RedemptionSnapshot` when assembling the pool minter's LP total supply, the owner's LP jetton wallet data, and `PoolV1.getExpectedLiquidity` output. It rejects mismatched wallet owner/master/address, pool identity, block anchors, or getter LP amount. The selected position amount may be smaller than the wallet balance, but cannot exceed it or the LP total supply.
 
 The helper is deliberately provider-injected and performs no network calls. The provider integration must verify the derived LP wallet address against the pool minter and ensure the block anchor actually refers to the state used for every read. Do not treat a caller-supplied block string as provider authentication or cryptographic proof.
+
+## STON.fi V1 pinned read pipeline
+
+`stonfi-v1-read-provider.ts` orchestrates the V1 read-only getter sequence. It first captures a masterchain anchor, then requests the LP wallet address from the pool, LP minter supply, and expected liquidity at that exact masterchain seqno. It reads the derived wallet's `get_wallet_data` at the same seqno and rejects any response whose reported seqno or masterchain root hash differs.
+
+The provider interface is intentionally explicit: its implementation must actually pin every underlying TON Center/liteserver call to the requested masterchain seqno and report the anchor used. The orchestrator cannot prove that a dishonest provider's report is truthful, verify cryptographic state proofs, or ensure a public API endpoint supports historical state for every requested seqno. Do not mark an unpinned implementation as conforming. Provider failures propagate; no stale cache or fabricated fallback is used. The pipeline is read-only and does not create burn messages or transactions.
