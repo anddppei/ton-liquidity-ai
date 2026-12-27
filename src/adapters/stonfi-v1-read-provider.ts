@@ -1,0 +1,190 @@
+import {
+  normalizeStonV1RedemptionSnapshot,
+  type StonV1ExpectedLiquidityRead,
+  type StonV1LpWalletRead,
+  type StonV1PoolMinterRead,
+} from "./stonfi-v1-redemption-snapshot.js";
+import type { LpRedemptionObservation } from "./lp-redemption.js";
+
+export interface StonV1MasterchainAnchor {
+  seqno: number;
+  rootHash: string;
+}
+
+export interface StonV1PinnedRead<T> {
+  /** Masterchain anchor actually used by the provider for this read. */
+  anchor: StonV1MasterchainAnchor;
+  value: T;
+}
+
+export interface StonV1LpMinterData {
+  totalSupplyRaw: string;
+}
+
+export interface StonV1LpWalletData {
+  walletAddress: string;
+  ownerAddress: string;
+  jettonMasterAddress: string;
+  balanceRaw: string;
+}
+
+export interface StonV1LiquidityAmounts {
+  amount0Raw: string;
+  amount1Raw: string;
+}
+
+/**
+ * Provider boundary for read-only TON calls. Implementations must pin each
+ * read to the supplied masterchain seqno and report the anchor they actually
+ * used. A provider that silently ignores seqno is not a conforming adapter.
+ */
+export interface StonV1ReadProvider {
+  readonly source: string;
+  getMasterchainAnchor(): Promise<StonV1MasterchainAnchor>;
+  getLpWalletAddress(
+    poolAddress: string,
+    ownerAddress: string,
+    atMasterchainSeqno: number,
+  ): Promise<StonV1PinnedRead<string>>;
+  getLpMinterData(
+    poolAddress: string,
+    atMasterchainSeqno: number,
+  ): Promise<StonV1PinnedRead<StonV1LpMinterData>>;
+  getLpWalletData(
+    lpWalletAddress: string,
+    atMasterchainSeqno: number,
+  ): Promise<StonV1PinnedRead<StonV1LpWalletData>>;
+  getExpectedLiquidity(
+    poolAddress: string,
+    lpTokenAmountRaw: string,
+    atMasterchainSeqno: number,
+  ): Promise<StonV1PinnedRead<StonV1LiquidityAmounts>>;
+}
+
+export interface ReadStonV1RedemptionInput {
+  provider: StonV1ReadProvider;
+  poolAddress: string;
+  ownerAddress: string;
+  token0Address: string;
+  token1Address: string;
+  token0Decimals: number;
+  token1Decimals: number;
+  lpTokenDecimals: number;
+  lpTokenAmountRaw: string;
+  /** Optional deterministic clock for tests; defaults to Date.now(). */
+  now?: () => number;
+}
+
+function nonEmpty(name: string, value: string): void {
+  if (typeof value !== "string" || value.trim().length === 0) {
+    throw new RangeError(`${name} must not be empty`);
+  }
+}
+
+function validateAnchor(anchor: StonV1MasterchainAnchor, name: string): void {
+  if (!Number.isSafeInteger(anchor.seqno) || anchor.seqno < 0) {
+    throw new RangeError(`${name}.seqno must be a non-negative safe integer`);
+  }
+  if (typeof anchor.rootHash !== "string" || !/^[0-9a-fA-F]{64}$/.test(anchor.rootHash)) {
+    throw new RangeError(`${name}.rootHash must be a 32-byte hexadecimal hash`);
+  }
+}
+
+function sameAnchor(
+  actual: StonV1MasterchainAnchor,
+  expected: StonV1MasterchainAnchor,
+  name: string,
+): void {
+  validateAnchor(actual, name);
+  if (actual.seqno !== expected.seqno
+    || actual.rootHash.toLowerCase() !== expected.rootHash.toLowerCase()) {
+    throw new Error(`${name} was not read at the pinned masterchain anchor`);
+  }
+}
+
+/**
+ * Read-only STON.fi V1 LP redemption pipeline. The provider must implement
+ * real get-method calls and prove which masterchain state each call used.
+ * This orchestrator does not construct transactions or access a wallet key.
+ */
+export async function readStonV1Redemption(
+  input: ReadStonV1RedemptionInput,
+): Promise<LpRedemptionObservation> {
+  const { provider } = input;
+  for (const [name, value] of Object.entries({
+    source: provider.source,
+    poolAddress: input.poolAddress,
+    ownerAddress: input.ownerAddress,
+    token0Address: input.token0Address,
+    token1Address: input.token1Address,
+    lpTokenAmountRaw: input.lpTokenAmountRaw,
+  })) nonEmpty(name, value);
+  if (input.token0Address === input.token1Address) {
+    throw new RangeError("STON.fi V1 pool token addresses must be distinct");
+  }
+  if (!/^(0|[1-9]\\d*)$/.test(input.lpTokenAmountRaw)
+    || BigInt(input.lpTokenAmountRaw) <= 0n) {
+    throw new RangeError("lpTokenAmountRaw must be a positive atomic integer string");
+  }
+  const sourceUrl = new URL(provider.source);
+  if (sourceUrl.protocol !== "https:" || !sourceUrl.hostname
+    || sourceUrl.username || sourceUrl.password) {
+    throw new RangeError("provider source must be a valid HTTPS URL");
+  }
+
+  const anchor = await provider.getMasterchainAnchor();
+  validateAnchor(anchor, "masterchainAnchor");
+
+  const [walletAddressRead, minterRead, expectedLiquidityRead] = await Promise.all([
+    provider.getLpWalletAddress(input.poolAddress, input.ownerAddress, anchor.seqno),
+    provider.getLpMinterData(input.poolAddress, anchor.seqno),
+    provider.getExpectedLiquidity(input.poolAddress, input.lpTokenAmountRaw, anchor.seqno),
+  ]);
+  const walletRead = await provider.getLpWalletData(
+    walletAddressRead.value,
+    anchor.seqno,
+  );
+
+  sameAnchor(walletAddressRead.anchor, anchor, "get_wallet_address");
+  sameAnchor(minterRead.anchor, anchor, "get_jetton_data");
+  sameAnchor(expectedLiquidityRead.anchor, anchor, "get_expected_liquidity");
+  sameAnchor(walletRead.anchor, anchor, "get_wallet_data");
+
+  const pool: StonV1PoolMinterRead = {
+    blockId: `master:${anchor.seqno}:${anchor.rootHash.toLowerCase()}`,
+    poolAddress: input.poolAddress,
+    totalSupplyRaw: minterRead.value.totalSupplyRaw,
+  };
+  const lpWallet: StonV1LpWalletRead = {
+    blockId: pool.blockId,
+    walletAddress: walletRead.value.walletAddress,
+    ownerAddress: walletRead.value.ownerAddress,
+    jettonMasterAddress: walletRead.value.jettonMasterAddress,
+    balanceRaw: walletRead.value.balanceRaw,
+  };
+  const expectedLiquidity: StonV1ExpectedLiquidityRead = {
+    blockId: pool.blockId,
+    poolAddress: input.poolAddress,
+    jettonAmountRaw: input.lpTokenAmountRaw,
+    amount0Raw: expectedLiquidityRead.value.amount0Raw,
+    amount1Raw: expectedLiquidityRead.value.amount1Raw,
+  };
+
+  const nowMs = (input.now ?? Date.now)();
+  if (!Number.isFinite(nowMs)) throw new RangeError("clock must return a finite timestamp");
+  return normalizeStonV1RedemptionSnapshot({
+    expectedOwnerAddress: input.ownerAddress,
+    expectedLpWalletAddress: walletAddressRead.value,
+    token0Address: input.token0Address,
+    token1Address: input.token1Address,
+    token0Decimals: input.token0Decimals,
+    token1Decimals: input.token1Decimals,
+    lpTokenDecimals: input.lpTokenDecimals,
+    lpTokenAmountRaw: input.lpTokenAmountRaw,
+    pool,
+    lpWallet,
+    expectedLiquidity,
+    observedAt: new Date(nowMs).toISOString(),
+    source: provider.source,
+  });
+}
