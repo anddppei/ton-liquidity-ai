@@ -32,6 +32,19 @@ function strictObservationTime(value: string): number | undefined {
   return Number.isFinite(timestamp) ? timestamp : undefined;
 }
 
+function isSafeHttpsSource(value: unknown): boolean {
+  if (typeof value !== "string") return false;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:"
+      && Boolean(url.hostname)
+      && !url.username
+      && !url.password;
+  } catch {
+    return false;
+  }
+}
+
 export interface StonV1ObservationHealth {
   status: StonV1ObservationHealthStatus;
   historySize: number;
@@ -90,7 +103,7 @@ export async function assessStonV1ObservationHealth(input: {
       || !Number.isSafeInteger(state.masterchainAnchor?.seqno)
       || state.masterchainAnchor.seqno < 0
       || !state.poolAddress
-      || !state.source.startsWith("https://")
+      || !isSafeHttpsSource(state.source)
       || (previous !== undefined && (
         state.poolAddress !== previous.poolAddress
         || state.dex !== previous.dex
