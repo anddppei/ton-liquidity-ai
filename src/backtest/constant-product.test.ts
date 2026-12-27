@@ -18,7 +18,7 @@ test("backtest separates LP value from HODL and includes costs", () => {
   assert.ok(Math.abs(result.finalIlPercentVsHodl - 20) < 1e-10);
   assert.equal(result.feesEarnedUsd, 3);
   assert.equal(result.rewardsEarnedUsd, 1);
-  assert.equal(result.costsUsd, 0.3);
+  assert.ok(Math.abs(result.costsUsd - 0.3) < 1e-10);
   assert.equal(Number(result.finalLpValueUsd.toFixed(2)), 803.7);
   assert.equal(Number(result.outperformanceUsd.toFixed(2)), -196.3);
 });
