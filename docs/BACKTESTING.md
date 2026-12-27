@@ -147,3 +147,12 @@ These are risk diagnostics for the same simplified constant-product scenario, no
 
 
 Stress comparisons now include changes in maximum drawdown (USD and percentage points), worst marked interval PnL, and positive marked-interval rate (percentage points), in addition to terminal value, return, fees, costs, and HODL outperformance. This makes risk deterioration visible even when a scenario's terminal return remains superficially acceptable. Deltas compare the same bar-close model; they do not capture intrabar drawdown or make the stress assumptions probabilistic.
+
+
+## Full-cost position economics
+
+`summarizePositionEconomics` adds a one-time entry cost to a completed constant-product backtest and reports cash-in/cash-out economics. Entry cost is assumed to be paid in addition to the deployed LP principal. The backtest separately reports interval operating costs and the one-time terminal exit cost; the summary adds entry cost to those amounts without deducting any cost twice.
+
+The report includes total cash outlay (principal plus entry cost), final LP proceeds, fee income, attributable rewards, operating costs, entry cost, exit cost, total costs, net LP PnL and net return on total cash outlay. The HODL comparator uses the same total cash outlay, while LP-versus-HODL outperformance compares the two final asset values directly.
+
+This is an accounting wrapper over the existing simplified historical model. It does not estimate entry execution, token-specific gas, actual redemption, price impact, or whether the assumed costs were achievable. Supply only position-attributable historical costs. Do not mix entry costs into bar-level costs or terminal exit costs, or they will be double-counted.
