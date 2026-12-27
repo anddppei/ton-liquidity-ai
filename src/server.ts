@@ -5,6 +5,7 @@ import { assessPool } from "./engine/decision.js";
 import { MemoryPaperLedger } from "./paper/ledger.js";
 import { isSnapshot } from "./server/validation.js";
 import { acceptSnapshot, InMemorySnapshotStore } from "./server/snapshot-store.js";
+import { summarizeSnapshotFreshness } from "./server/freshness.js";
 
 const port = Number(process.env.PORT ?? 8787);
 if (!Number.isInteger(port) || port < 1 || port > 65_535) throw new Error("PORT must be an integer between 1 and 65535");
@@ -60,7 +61,7 @@ const server = createServer(async (req, res) => {
         poolsTracked: snapshots.size,
         assessments: [...decisions.values()],
         openPaperPositions: await ledger.listOpen(),
-        dataFreshness: "unknown-until-provider-ingestion-is-configured",
+        dataFreshness: summarizeSnapshotFreshness(snapshots.list()),
       });
     }
     if (req.method === "POST" && url.pathname === "/api/pools/snapshot") {
