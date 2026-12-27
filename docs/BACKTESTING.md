@@ -132,3 +132,15 @@ This is not a universal LP redemption implementation: pool reserve and LP-supply
 The whole-position exit path can now consume a structurally validated redemption observation. The gate requires exact DEX/pool/token-order identity, positive normalized LP token amount and supply, positive normalized amounts returned for both underlying tokens, a timezone-qualified observation timestamp, an HTTPS source identifier, and configured freshness/maximum-position-share limits. A blocked redemption prevents both swap quotes from being aggregated into position PnL.
 
 This gate does not authenticate the provider, verify a transaction, or calculate the DEX redemption amounts. Those values must come from a provider-specific adapter with verified units and semantics. No universal reserve-ratio redemption formula is assumed, and no live redemption endpoint is currently connected.
+
+
+## Constant-product marked-equity risk metrics
+
+The constant-product backtest now tracks a chronological marked LP-equity path. Each bar marks the simplified LP principal using that bar's HODL basket value and impermanent-loss estimate, then adds cumulative position-attributable fees and rewards and subtracts cumulative costs. The path starts at initial capital, so drawdown includes losses from the initial deposit as well as later peak-to-trough declines.
+
+The result exposes:
+- `maxDrawdownUsd` and `maxDrawdownPercent`: peak-to-trough drawdown on marked equity. The terminal value also deducts the one-time exit cost, so a large modeled exit cost can increase final drawdown.
+- `worstIntervalPnlUsd`: the worst change between consecutive bar marks before the terminal one-time exit cost.
+- `positiveIntervalRate`: share of historical bar-to-bar marks with positive PnL, also before the terminal exit cost.
+
+These are risk diagnostics for the same simplified constant-product scenario, not a transaction-level portfolio equity simulation. They inherit the fixed initial-capital/TVL fee-share proxy and do not model changing LP shares, compounding, exact redemption, or intrabar paths. Drawdown based on bar closes can miss losses within an interval. A one-time exit cost affects terminal equity/drawdown but is not assigned to a historical interval. Arithmetic overflow now blocks the backtest rather than returning non-finite PnL or risk metrics.
