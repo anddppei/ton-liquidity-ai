@@ -1,5 +1,6 @@
 import type { StonV1VerifiedPoolState } from "./stonfi-v1-pool-state.js";
 import {
+  validateStonV1StateSnapshot,
   validateStonV1StateTransition,
   type StonV1StateTransition,
 } from "./stonfi-v1-state-sequence.js";
@@ -55,7 +56,7 @@ export class StonV1StateHistory {
     const previous = this.states.at(-1);
     const transition = previous
       ? validateStonV1StateTransition(previous, state)
-      : undefined;
+      : (validateStonV1StateSnapshot(state), undefined);
     const stored = cloneState(state);
     this.states.push(stored);
     if (this.states.length > this.maxEntries) this.states.shift();
