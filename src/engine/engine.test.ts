@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import type { PoolSnapshot } from "../domain/types.js";
-import { estimateNetYield, constantProductIlPercent } from "./yield.js";
+import { estimatePreIlYield, constantProductIlPercent } from "./yield.js";
 import { assessPool } from "./decision.js";
 import { paperPnl, markToMarket } from "../paper/ledger.js";
 
@@ -12,21 +12,22 @@ const freshPool: PoolSnapshot = {
 };
 
 test("fee APR uses volume * fee * 365 / TVL", () => {
-  const result = estimateNetYield(freshPool);
+  const result = estimatePreIlYield(freshPool);
   assert.equal(Number(result.feeAprEstimate.toFixed(4)), 54.75);
   assert.equal(Number(result.aprBeforeIlEstimate.toFixed(4)), 56.75);
 });
 test("invalid TVL is rejected", () => {
-  assert.throws(() => estimateNetYield({ ...freshPool, tvlUsd: 0 }), /TVL/);
+  assert.throws(() => estimatePreIlYield({ ...freshPool, tvlUsd: 0 }), /TVL/);
 });
 test("invalid reward APR is rejected rather than silently treated as zero", () => {
-  assert.throws(() => estimateNetYield({ ...freshPool, rewardApr: -4 }), /rewardApr/);
+  assert.throws(() => estimatePreIlYield({ ...freshPool, rewardApr: -4 }), /rewardApr/);
 });
 test("constant-product IL is zero at unchanged relative price", () => {
   assert.equal(constantProductIlPercent(1), 0);
 });
 test("constant-product IL is symmetric for reciprocal price ratios", () => {
-  assert.equal(Number(constantProductIlPercent(4).toFixed(6)), Number(constantProductIlPercent(0.25).toFixed(6)));
+  assert.equal(Number(constantProductIlPercent(4).toFixed(6)), 20);
+  assert.equal(Number(constantProductIlPercent(0.25).toFixed(6)), 20);
 });
 test("constant-product IL rejects invalid relative price ratios", () => {
   assert.throws(() => constantProductIlPercent(0), /relativePriceRatio/);
