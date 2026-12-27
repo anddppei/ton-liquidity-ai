@@ -24,6 +24,21 @@ TON DEX liquidity research, pool scoring, and paper-position tracking.
 ## Quick start
 Requires Node.js 20+.
 
+Backend API:
+
+Frontend Mini App (separate Vite app):
+
+```bash
+cd web
+npm install
+cp .env.example .env
+npm run dev
+```
+
+Before deployment, replace the TON Connect manifest placeholders and set `VITE_TONCONNECT_MANIFEST_URL` to the public HTTPS manifest URL. The current UI only displays the connected public address; it does not verify TON Connect proofs or initiate transactions.
+
+Requires Node.js 20+.
+
 ```bash
 npm install
 cp .env.example .env
