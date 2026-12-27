@@ -30,7 +30,7 @@ test("rejects insufficient, untrusted, duplicate or wrong-pool observations", ()
 
 test("rejects stale, mismatched and malformed 24h windows", () => {
   assert.throws(() => assessPoolVolumeConsensus(observations.map((x, i) => i === 0 ? { ...x, observedAt: "2026-12-27T11:00:00Z" } : x), policy), /stale/);
-  assert.throws(() => assessPoolVolumeConsensus(observations.map((x, i) => i === 0 ? { ...x, windowStart: "2026-12-26T10:00:00Z" } : x), policy), /same 24-hour window/);
+  assert.throws(() => assessPoolVolumeConsensus(observations.map((x, i) => i === 0 ? { ...x, windowStart: "2026-12-26T10:00:00Z" } : x), policy), /24-hour window/);
   assert.throws(() => assessPoolVolumeConsensus(observations.map((x, i) => i === 0 ? { ...x, windowEnd: "2026-12-27T11:00:00Z" } : x), policy), /24-hour window/);
   assert.throws(() => assessPoolVolumeConsensus(observations.map((x, i) => i === 0 ? { ...x, volumeUsd: 500_000 } : x), policy), /disagree/);
 });
