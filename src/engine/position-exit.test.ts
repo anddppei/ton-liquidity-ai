@@ -114,6 +114,31 @@ test("rejects internally inconsistent quote accounting", () => {
   }), /proceeds and exit costs are inconsistent/);
 });
 
+test("rejects tampered quote outputs even when aggregate proceeds still balance", () => {
+  const token0 = leg("TON", 10, 0.1);
+  const token1 = leg("GRAM", 20, 0.1);
+  assert.throws(() => assessConstantProductPositionExit({
+    token0: { ...token0, quote: { ...token0.quote, amountOut: token0.quote.amountOut + 0.5 } },
+    token1,
+    initialCostBasisUsd: 25,
+  }), /quote arithmetic is inconsistent/);
+});
+
+test("rejects quote status/reason contradictions", () => {
+  const token0 = leg("TON", 10, 0.1);
+  const token1 = leg("GRAM", 20, 0.1);
+  assert.throws(() => assessConstantProductPositionExit({
+    token0: { ...token0, quote: { ...token0.quote, reasons: ["unreported block"] } },
+    token1,
+    initialCostBasisUsd: 25,
+  }), /status and reasons are inconsistent/);
+  assert.throws(() => assessConstantProductPositionExit({
+    token0: { ...token0, quote: { ...token0.quote, status: "blocked", reasons: [] } },
+    token1,
+    initialCostBasisUsd: 25,
+  }), /status and reasons are inconsistent/);
+});
+
 test("connects a ready DEX redemption observation to exact two-leg exit quotes", () => {
   const redemption = assessLpRedemption({
     dex: "stonfi",
