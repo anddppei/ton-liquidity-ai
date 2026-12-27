@@ -30,8 +30,8 @@ test("compares both fee-share assumptions using canonical backtests", () => {
 
 test("neutral market path produces zero terminal fee-share sensitivity", () => {
   const report = compareConstantProductFeeShareModes(1_000, [
-    bar("2026-01-01T00:00:00.000Z"),
-    bar("2026-01-01T01:00:00.000Z"),
+    { ...bar("2026-01-01T00:00:00.000Z"), intervalVolumeUsd: 0 },
+    { ...bar("2026-01-01T01:00:00.000Z"), intervalVolumeUsd: 0 },
   ]);
   assert.equal(report.delta.finalLpValueUsd, 0);
   assert.equal(report.delta.lpReturnPercentagePoints, 0);
