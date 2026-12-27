@@ -166,3 +166,10 @@ Only AMM reserves are valued; separately collected protocol fees are excluded fr
 Added `src/adapters/pool-volume.ts` with tests. The volume gate requires the exact DEX/pool identity, allowlisted source IDs, unique provider groups, HTTPS provenance, valid timestamps, a trailing 24-hour window, freshness, and bounded disagreement. The median is used only after all source checks pass.
 
 The same module adds a fee APR screening calculation from consensus 24h USD volume, the LP-distributed fee fraction only, and verified TVL whose valuation timestamp aligns with the volume window end. It annualizes one day's fees by 365 and explicitly excludes IL, rewards, compounding, gas, slippage and exit costs. This is not net APR, a forecast, or an actionable signal. Source independence is not cryptographically established; the trust registry must map independent upstreams correctly.
+
+
+### Integrated STON.fi V1 fee APR provenance
+
+Added `src/adapters/stonfi-v1-fee-apr.ts` with focused tests. The helper binds LP fee rate to the reconciled STON.fi V1 pool state, TVL to the USD valuation of that exact pool address and token order, and volume to the caller's canonical pool ID with DEX identity `stonfi`. It delegates the final arithmetic to the existing fee APR screening function, preserving its timestamp-alignment guard. The helper does not assume that a canonical provider pool ID is identical to an on-chain pool address.
+
+Tests cover the valid join and reject cross-pool valuation, wrong DEX/volume identity, unreconciled pool state, token-master order mismatch, invalid LP fee, and timestamp skew. This closes a provenance-mixing risk but does not produce net yield or an actionable signal. The 24-hour annualization remains a gross screening estimate; IL, rewards, compounding, gas, slippage and exit costs are excluded.
