@@ -145,3 +145,10 @@ The comparison uses `BigInt` exact arithmetic and rejects both wallet deficits a
 Added `src/adapters/jetton-metadata.ts` with tests. Metadata is accepted only when its master address exactly matches the configured token, its resolver ID is allowlisted, its name/symbol and decimals are valid, and its timestamp is fresh and timezone-qualified. This is a trusted-resolver boundary, not a cryptographic proof or direct TEP-64 decoder. Arbitrary metadata URLs are not fetched, preventing untrusted on-chain URI values from becoming an SSRF/network-fetch path. The resolver must independently validate the TEP-64 content and any on-chain commitment before returning a candidate.
 
 The same module provides exact `BigInt` conversion from atomic Jetton amounts to decimal strings, with no floating-point rounding and explicit bounds. This should be preferred for raw reserve and balance normalization. It does not yet create a USD market snapshot; token prices, decimals provenance and RPC state proof still require independent validation.
+
+
+### Independent Jetton USD price consensus gate
+
+Added `src/adapters/token-usd-price.ts` with tests. The gate validates exact token-master identity, trusted source IDs, unique source IDs and provider groups, HTTPS source references, positive finite USD prices, timezone-qualified valid timestamps, freshness/future skew, and maximum deviation from a median consensus. Default minimum is three independent sources; policy controls the allowed deviation.
+
+The gate only assesses already retrieved and normalized observations. It does not fetch URLs, authenticate providers, or prove that distinct provider groups are economically independent. The operator-maintained trust registry must map each source to its actual upstream market-data origin. A missing, stale, correlated, or divergent price set must block USD valuation and downstream LP scoring. No live market source or automated trading path is configured by this change.
