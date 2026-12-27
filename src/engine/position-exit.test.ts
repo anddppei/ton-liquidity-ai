@@ -111,7 +111,7 @@ test("rejects internally inconsistent quote accounting", () => {
     token0: { ...token0, quote: { ...token0.quote, netProceedsUsd: token0.quote.netProceedsUsd + 1 } },
     token1,
     initialCostBasisUsd: 25,
-  }), /proceeds and exit costs are inconsistent/);
+  }), /quote arithmetic is inconsistent|proceeds and exit costs are inconsistent/);
 });
 
 test("rejects tampered quote outputs even when aggregate proceeds still balance", () => {
