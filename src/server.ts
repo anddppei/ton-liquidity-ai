@@ -5,6 +5,7 @@ import type { PoolSnapshot } from "./domain/types.js";
 import { assessPool } from "./engine/decision.js";
 import { MemoryPaperLedger } from "./paper/ledger.js";
 import { isSnapshot } from "./server/validation.js";
+import { isNewerSnapshot } from "./server/ingestion.js";
 
 const port = Number(process.env.PORT ?? 8787);
 if (!Number.isInteger(port) || port < 1 || port > 65_535) throw new Error("PORT must be an integer between 1 and 65535");
@@ -75,6 +76,10 @@ const server = createServer(async (req, res) => {
       if (!isSnapshot(body)) return send(res, 400, { error: "Invalid pool snapshot schema or untrusted source metadata" });
       if (!snapshots.has(body.poolId) && snapshots.size >= MAX_SNAPSHOTS) {
         return send(res, 429, { error: "Snapshot capacity reached; retention/DB storage must be configured" });
+      }
+      const previous = snapshots.get(body.poolId);
+      if (!isNewerSnapshot(body.observedAt, previous?.observedAt)) {
+        return send(res, 409, { error: "Snapshot is not newer than the latest accepted observation" });
       }
       const assessment = assessPool(body);
       snapshots.set(body.poolId, body);
