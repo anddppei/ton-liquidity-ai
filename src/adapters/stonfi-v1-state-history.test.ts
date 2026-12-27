@@ -66,3 +66,10 @@ test("rejects invalid retention settings", () => {
   assert.throws(() => new StonV1StateHistory(0), /positive safe integer/);
   assert.throws(() => new StonV1StateHistory(1.5), /positive safe integer/);
 });
+
+test("rejects an invalid first snapshot without creating history", () => {
+  const history = new StonV1StateHistory();
+  assert.throws(() => history.append(state(100, "2026-02-30T13:00:00.000Z", "ab")), /invalid calendar date\/time/);
+  assert.equal(history.size, 0);
+  assert.equal(history.latest(), undefined);
+});
