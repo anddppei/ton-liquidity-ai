@@ -1,0 +1,183 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { Address, beginCell } from "@ton/core";
+import { readStonV1Redemption } from "./stonfi-v1-read-provider.js";
+import { createTonCenterStonV1ReadProvider } from "./toncenter-stonfi-v1-provider.js";
+
+const owner = Address.parse(`0:${"11".repeat(32)}`).toRawString();
+const pool = Address.parse(`0:${"22".repeat(32)}`).toRawString();
+const lpWallet = Address.parse(`0:${"33".repeat(32)}`).toRawString();
+const token0 = Address.parse(`0:${"44".repeat(32)}`).toRawString();
+const token1 = Address.parse(`0:${"55".repeat(32)}`).toRawString();
+const rootHash = Buffer.alloc(32, 0x66).toString("base64");
+const fileHash = Buffer.alloc(32, 0x77).toString("base64");
+const emptyCell = beginCell().endCell().toBoc().toString("base64");
+
+function addressSlice(address: string): ["slice", string] {
+  return ["slice", beginCell().storeAddress(Address.parse(address)).endCell().toBoc().toString("base64")];
+}
+
+function response(result: unknown, status = 200): Response {
+  return new Response(JSON.stringify({ ok: status >= 200 && status < 300, result }), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
+}
+
+function mockFetch(calls: Array<{ url: string; init?: RequestInit }> = []): typeof fetch {
+  return async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    const url = String(input);
+    calls.push({ url, init });
+    if (url.endsWith("/getMasterchainInfo")) {
+      return response({
+        last: {
+          workchain: -1,
+          shard: "-9223372036854775808",
+          seqno: 123456,
+          root_hash: rootHash,
+          file_hash: fileHash,
+        },
+      });
+    }
+    const body = JSON.parse(String(init?.body)) as {
+      address: string;
+      method: string;
+      stack: string[][];
+      seqno: number;
+    };
+    assert.equal(body.seqno, 123456);
+    assert.equal(body.address.includes(":"), true);
+    const block_id = {
+      workchain: 0,
+      shard: "0",
+      seqno: 987,
+      root_hash: rootHash,
+      file_hash: fileHash,
+    };
+    switch (body.method) {
+      case "get_wallet_address":
+        assert.deepEqual(body.stack[0]?.[0], "slice");
+        return response({
+          exit_code: 0,
+          stack: [addressSlice(lpWallet)],
+          block_id,
+        });
+      case "get_jetton_data":
+        return response({
+          exit_code: 0,
+          stack: [
+            ["num", "10000000000"],
+            ["num", "1"],
+            addressSlice(owner),
+            ["cell", emptyCell],
+            ["cell", emptyCell],
+          ],
+          block_id,
+        });
+      case "get_expected_liquidity":
+        assert.deepEqual(body.stack, [["num", "2500000000"]]);
+        return response({
+          exit_code: 0,
+          stack: [["num", "1234500000"], ["num", "987654"]],
+          block_id,
+        });
+      case "get_wallet_data":
+        return response({
+          exit_code: 0,
+          stack: [
+            ["num", "5000000000"],
+            addressSlice(owner),
+            addressSlice(pool),
+            ["cell", emptyCell],
+          ],
+          block_id,
+        });
+      default:
+        throw new Error(`Unexpected method ${body.method}`);
+    }
+  };
+}
+
+test("TON Center provider reads STON.fi V1 redemption at one historical masterchain seqno", async () => {
+  const calls: Array<{ url: string; init?: RequestInit }> = [];
+  const provider = createTonCenterStonV1ReadProvider({
+    apiKey: "test-secret-key",
+    fetchImpl: mockFetch(calls),
+  });
+  const result = await readStonV1Redemption({
+    provider,
+    poolAddress: pool,
+    ownerAddress: owner,
+    token0Address: token0,
+    token1Address: token1,
+    token0Decimals: 9,
+    token1Decimals: 6,
+    lpTokenDecimals: 9,
+    lpTokenAmountRaw: "2500000000",
+    now: () => Date.parse("2026-12-27T13:00:00.000Z"),
+  });
+
+  assert.equal(result.lpTokenAmount, 2.5);
+  assert.equal(result.totalLpSupply, 10);
+  assert.equal(result.redeemedToken0Amount, 1.2345);
+  assert.equal(result.redeemedToken1Amount, 0.987654);
+  assert.equal(calls.length, 5);
+  const getterCalls = calls.filter((call) => call.url.endsWith("/runGetMethod"));
+  assert.equal(getterCalls.length, 4);
+  for (const call of getterCalls) {
+    assert.equal(call.init?.method, "POST");
+    assert.equal((call.init?.headers as Record<string, string>)["X-API-Key"], "test-secret-key");
+    const body = JSON.parse(String(call.init?.body)) as { seqno: number };
+    assert.equal(body.seqno, 123456);
+    assert.equal(new URL(call.url).search, "");
+  }
+});
+
+test("TON Center provider fails closed on non-zero getter exit code", async () => {
+  const fetchImpl: typeof fetch = async (input, init) => {
+    if (String(input).endsWith("/getMasterchainInfo")) {
+      return response({ last: { seqno: 123456, root_hash: rootHash } });
+    }
+    return response({
+      exit_code: 11,
+      stack: [],
+      block_id: {
+        workchain: 0,
+        shard: "0",
+        seqno: 987,
+        root_hash: rootHash,
+        file_hash: fileHash,
+      },
+    });
+  };
+  const provider = createTonCenterStonV1ReadProvider({ fetchImpl });
+  await assert.rejects(
+    provider.getLpMinterData(pool, 123456),
+    /exited with code 11/,
+  );
+});
+
+test("TON Center provider rejects malformed stack entries and invalid configuration", async () => {
+  const fetchImpl: typeof fetch = async (input) => {
+    if (String(input).endsWith("/getMasterchainInfo")) {
+      return response({ last: { seqno: 123456, root_hash: rootHash } });
+    }
+    return response({
+      exit_code: 0,
+      stack: [["slice", "not-a-boc"]],
+      block_id: {
+        workchain: 0,
+        shard: "0",
+        seqno: 987,
+        root_hash: rootHash,
+        file_hash: fileHash,
+      },
+    });
+  };
+  const provider = createTonCenterStonV1ReadProvider({ fetchImpl });
+  await assert.rejects(provider.getLpWalletAddress(pool, owner, 123456));
+  assert.throws(() => createTonCenterStonV1ReadProvider({
+    baseUrl: "http://toncenter.com/api/v2",
+  }), /HTTPS/);
+  assert.throws(() => createTonCenterStonV1ReadProvider({ timeoutMs: 99 }), /timeoutMs/);
+});
