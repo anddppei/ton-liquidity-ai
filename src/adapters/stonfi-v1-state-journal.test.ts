@@ -59,6 +59,28 @@ test("persists, fsyncs and restores validated history after restart", async (t) 
   await restored.close();
 });
 
+test("latest and list return defensive copies including nested audit data", async (t) => {
+  const { path } = await fixture(t);
+  const journal = await FileStonV1StateJournal.open(path);
+  await journal.append(state(100, 0, "a"));
+
+  const latest = await journal.latest();
+  assert.ok(latest);
+  latest.masterchainAnchor.seqno = 999;
+  latest.token0WalletAudit.balanceRaw = "999999";
+
+  const listed = await journal.list();
+  listed[0]!.masterchainAnchor.rootHash = "tampered";
+  listed[0]!.token1BalanceReconciliation.observedWalletBalanceRaw = "1";
+
+  const reread = await journal.latest();
+  assert.equal(reread?.masterchainAnchor.seqno, 100);
+  assert.equal(reread?.token0WalletAudit.balanceRaw, "1000");
+  assert.equal(reread?.masterchainAnchor.rootHash, "a".repeat(64));
+  assert.equal(reread?.token1BalanceReconciliation.observedWalletBalanceRaw, "2000");
+  await journal.close();
+});
+
 test("rejects a modified record when its hash-chain checksum no longer matches", async (t) => {
   const { path } = await fixture(t);
   const journal = await FileStonV1StateJournal.open(path);
