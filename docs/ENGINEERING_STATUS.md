@@ -279,3 +279,10 @@ Added `PostgresStonV1StateRepository` behind the existing asynchronous repositor
 Added `docs/stonfi-v1-state-postgres-schema.sql` with pool/seqno primary-key identity, root hash and observation metadata constraints, JSONB identity checks, recent-history index, and a head foreign key that prevents pruning the current head. Unit tests use a deterministic fake SQL pool to cover forward transitions, retained history, head updates, defensive reads, transaction rollback, duplicate seqnos, pool scoping, and closed lifecycle.
 
 This is an implementation and schema, not a connected database deployment: no PostgreSQL driver/dependency, connection string, managed service, migration runner, server-startup wiring, or production backup/restore test has been added. The adapter stores provider-reported observations and does not provide cryptographic TON state proofs, canonicality, or finality. Paper/research-only operation and real-order disablement remain unchanged.
+
+
+## Server readiness and persistence truthfulness
+
+The HTTP server now reports its storage class and durability properties explicitly. The current snapshot store and paper ledger are process-local, so `/health` reports liveness plus degraded readiness metadata and `/ready` returns HTTP 503 in production. Readiness policy is isolated in `src/server/readiness.ts` and tested independently: production readiness requires both durable storage and restart safety, not merely a configured database URL. Development/research mode remains usable with memory storage.
+
+The STON.fi V1 PostgreSQL adapter is a separate domain-specific repository and is not interchangeable with the generic HTTP snapshot store or paper ledger. The server intentionally does not advertise PostgreSQL readiness until compatible durable adapters, schema verification, and startup/shutdown lifecycle integration exist. No database URL, credential, or driver is currently configured by this change; no live trading path is introduced.
