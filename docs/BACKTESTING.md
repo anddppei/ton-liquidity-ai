@@ -180,7 +180,7 @@ This spread is a model-assumption sensitivity diagnostic only. It is not a confi
 
 ## Position-size / TVL sensitivity
 
-`analyzeConstantProductCapitalSensitivity` re-runs one identical historical bar series for an explicitly ordered list of position sizes. Every size is passed through the canonical backtest and its data-quality and allocation-versus-TVL gates. The report retains each scenario as either `ready` with its complete backtest result or `blocked` with the reason; it never silently drops an oversized position.
+`analyzeConstantProductCapitalSensitivity` re-runs one identical historical bar series for an explicitly ordered list of position sizes. Every size is passed through the canonical backtest and its data-quality and allocation-versus-TVL gates. The report retains each scenario as either `ready` with its complete backtest result or `blocked` with the reason; it never silently drops an oversized position. Allocation percentages are `null` when the corresponding TVL extreme is non-finite or non-positive, rather than emitting Infinity or NaN.
 
 For context, each scenario reports the position size as a percentage of the lowest and highest observed interval TVL. The allocation-at-minimum-TVL figure is the most restrictive observed size ratio in the supplied history. A ready result only means the simplified model's configured checks passed; it does not prove that the pool could accept the position without market impact, that volume and TVL are correctly synchronized, or that fees would scale linearly with capital.
 
