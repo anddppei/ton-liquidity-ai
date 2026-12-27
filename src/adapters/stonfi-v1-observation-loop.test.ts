@@ -119,3 +119,45 @@ test("repository rejection is reported as persistence failure, never accepted", 
     reason: "duplicate or regressing masterchain seqno",
   });
 });
+
+
+test("refuses to append into a repository already scoped to another pool", async () => {
+  let appendCalls = 0;
+  const previous = {
+    dex: "stonfi" as const,
+    version: "v1" as const,
+    poolAddress: "another-pool",
+  } as Awaited<ReturnType<StonV1StateRepository["latest"]>>;
+  const result = await observeStonV1PoolOnce({
+    ...input,
+    provider: provider(),
+    repository: repository({
+      latest: async () => previous,
+      append: async () => { appendCalls += 1; return undefined; },
+    }),
+  });
+  assert.deepEqual(result, {
+    accepted: false,
+    stage: "persist",
+    reason: "Repository already contains observations for a different pool address",
+  });
+  assert.equal(appendCalls, 0);
+});
+
+test("repository latest-read failures fail closed before append", async () => {
+  let appendCalls = 0;
+  const result = await observeStonV1PoolOnce({
+    ...input,
+    provider: provider(),
+    repository: repository({
+      latest: async () => { throw new Error("journal read failed"); },
+      append: async () => { appendCalls += 1; return undefined; },
+    }),
+  });
+  assert.deepEqual(result, {
+    accepted: false,
+    stage: "persist",
+    reason: "journal read failed",
+  });
+  assert.equal(appendCalls, 0);
+});
