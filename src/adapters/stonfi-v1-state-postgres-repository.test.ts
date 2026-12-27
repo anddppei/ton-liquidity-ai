@@ -1,0 +1,125 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  PostgresStonV1StateRepository,
+  type StonV1SqlClient,
+  type StonV1SqlPool,
+} from "./stonfi-v1-state-postgres-repository.js";
+import type { StonV1VerifiedPoolState } from "./stonfi-v1-pool-state.js";
+
+function state(seqno: number, second: number, rootByte: string): StonV1VerifiedPoolState {
+  return {
+    dex: "stonfi", version: "v1", poolAddress: "pool-address",
+    observedAt: `2026-12-27T13:00:${String(second).padStart(2, "0")}.000Z`,
+    source: "https://toncenter.com/api/v2",
+    masterchainAnchor: { seqno, rootHash: rootByte.repeat(64) },
+    reserve0Raw: "1000", reserve1Raw: "2000",
+    token0WalletAddress: "wallet-0", token1WalletAddress: "wallet-1",
+    lpFeeRaw: "20", protocolFeeRaw: "5", referralFeeRaw: "3", lpFeeRate: 0.002,
+    protocolFeeAddress: "protocol-wallet",
+    collectedProtocolFee0Raw: "0", collectedProtocolFee1Raw: "0",
+    token0WalletAudit: { walletAddress: "wallet-0", ownerAddress: "pool-address", jettonMasterAddress: "master-0", balanceRaw: "1000" },
+    token1WalletAudit: { walletAddress: "wallet-1", ownerAddress: "pool-address", jettonMasterAddress: "master-1", balanceRaw: "2000" },
+    token0BalanceReconciliation: { status: "matched", reserveRaw: "1000", collectedProtocolFeeRaw: "0", expectedWalletBalanceRaw: "1000", observedWalletBalanceRaw: "1000" },
+    token1BalanceReconciliation: { status: "matched", reserveRaw: "2000", collectedProtocolFeeRaw: "0", expectedWalletBalanceRaw: "2000", observedWalletBalanceRaw: "2000" },
+  };
+}
+
+class MemoryPgPool implements StonV1SqlPool {
+  rows: StonV1VerifiedPoolState[] = [];
+  head: number | undefined;
+  failHeadWrite = false;
+
+  async connect(): Promise<StonV1SqlClient> {
+    let backup: { rows: StonV1VerifiedPoolState[]; head: number | undefined } | undefined;
+    return {
+      release() {},
+      query: async <T extends Record<string, unknown>>(sql: string, values: unknown[] = []) => {
+        if (sql === "BEGIN") {
+          backup = { rows: structuredClone(this.rows), head: this.head };
+          return { rows: [], rowCount: null };
+        }
+        if (sql === "COMMIT") {
+          backup = undefined;
+          return { rows: [], rowCount: null };
+        }
+        if (sql === "ROLLBACK") {
+          if (backup) { this.rows = backup.rows; this.head = backup.head; }
+          backup = undefined;
+          return { rows: [], rowCount: null };
+        }
+        if (sql.startsWith("SELECT pg_advisory_xact_lock")) return { rows: [], rowCount: 1 };
+        if (sql.startsWith("SELECT state FROM stonfi_v1_state_history")) {
+          const rows = this.rows.filter((item) => item.poolAddress === values[0]).sort((a, b) => b.masterchainAnchor.seqno - a.masterchainAnchor.seqno);
+          return { rows: rows[0] ? [{ state: rows[0] }] as unknown as T[] : [], rowCount: rows.length ? 1 : 0 };
+        }
+        if (sql.startsWith("INSERT INTO stonfi_v1_state_history")) {
+          const item = JSON.parse(String(values[4])) as StonV1VerifiedPoolState;
+          if (this.rows.some((row) => row.masterchainAnchor.seqno === item.masterchainAnchor.seqno)) throw new Error("duplicate key");
+          this.rows.push(item);
+          return { rows: [], rowCount: 1 };
+        }
+        if (sql.startsWith("INSERT INTO stonfi_v1_state_heads")) {
+          if (this.failHeadWrite) throw new Error("simulated head failure");
+          this.head = Number(values[1]);
+          return { rows: [], rowCount: 1 };
+        }
+        if (sql.startsWith("DELETE FROM stonfi_v1_state_history")) {
+          const poolRows = this.rows.filter((item) => item.poolAddress === values[0]).sort((a, b) => b.masterchainAnchor.seqno - a.masterchainAnchor.seqno);
+          const keep = new Set(poolRows.slice(0, Number(values[1])).map((item) => item.masterchainAnchor.seqno));
+          this.rows = this.rows.filter((item) => item.poolAddress !== values[0] || keep.has(item.masterchainAnchor.seqno));
+          return { rows: [], rowCount: null };
+        }
+        if (sql.startsWith("SELECT h.state FROM stonfi_v1_state_heads")) {
+          const item = this.rows.find((row) => row.poolAddress === values[0] && row.masterchainAnchor.seqno === this.head);
+          return { rows: item ? [{ state: item }] as unknown as T[] : [], rowCount: item ? 1 : 0 };
+        }
+        if (sql.startsWith("SELECT state FROM stonfi_v1_state_history")) {
+          const rows = this.rows.filter((item) => item.poolAddress === values[0]).sort((a, b) => a.masterchainAnchor.seqno - b.masterchainAnchor.seqno);
+          return { rows: rows.map((item) => ({ state: item })) as unknown as T[], rowCount: rows.length };
+        }
+        throw new Error(`Unexpected SQL: ${sql}`);
+      },
+    };
+  }
+}
+
+test("commits validated state, updates head, and returns defensive retained history", async () => {
+  const pool = new MemoryPgPool();
+  const repository = new PostgresStonV1StateRepository(pool, { poolAddress: "pool-address", historyLimit: 2 });
+  await repository.append(state(100, 0, "a"));
+  const transition = await repository.append(state(101, 1, "b"));
+  await repository.append(state(102, 2, "c"));
+  assert.equal(transition?.seqnoDelta, 1);
+  assert.equal(pool.head, 102);
+  assert.deepEqual((await repository.list()).map((item) => item.masterchainAnchor.seqno), [101, 102]);
+  const latest = await repository.latest();
+  assert.equal(latest?.masterchainAnchor.seqno, 102);
+  if (latest) latest.masterchainAnchor.seqno = 999;
+  assert.equal((await repository.latest())?.masterchainAnchor.seqno, 102);
+  await repository.close();
+});
+
+test("rolls back history and head together when a transaction step fails", async () => {
+  const pool = new MemoryPgPool();
+  const repository = new PostgresStonV1StateRepository(pool, { poolAddress: "pool-address" });
+  pool.failHeadWrite = true;
+  await assert.rejects(repository.append(state(100, 0, "a")), /simulated head failure/);
+  assert.equal(pool.rows.length, 0);
+  assert.equal(pool.head, undefined);
+  pool.failHeadWrite = false;
+  await repository.append(state(100, 0, "a"));
+  assert.equal(pool.rows.length, 1);
+  await repository.close();
+});
+
+test("rejects duplicate seqno, foreign pool, and writes after close", async () => {
+  const pool = new MemoryPgPool();
+  const repository = new PostgresStonV1StateRepository(pool, { poolAddress: "pool-address" });
+  await repository.append(state(100, 0, "a"));
+  await assert.rejects(repository.append(state(100, 1, "a")), /duplicate masterchain snapshot/);
+  await assert.rejects(repository.append({ ...state(101, 1, "b"), poolAddress: "other-pool" }), /does not match repository scope/);
+  assert.equal(pool.rows.length, 1);
+  await repository.close();
+  await assert.rejects(repository.append(state(101, 1, "b")), /closing or closed/);
+});
