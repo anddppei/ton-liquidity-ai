@@ -176,3 +176,12 @@ Dynamic mode is a sensitivity assumption, not a more authoritative estimate. In 
 `compareConstantProductFeeShareModes` runs the same canonical history twice: once with fixed initial-capital allocation and once with dynamic marked-equity allocation. It reports both full backtest results and deltas for terminal LP value, return, fees, drawdown, worst interval PnL, and positive interval rate. `terminalValueSensitivityPercent` expresses the absolute terminal value spread as a percentage of initial capital.
 
 This spread is a model-assumption sensitivity diagnostic only. It is not a confidence interval, statistical error bar, or forecast. If the dynamic mode is blocked by its position-share/TVL guard, the comparison is blocked rather than silently dropping the dynamic result. A large spread means the result depends materially on the reinvestment/share-growth assumption and should be treated as less robust until actual position-level fee accounting is available.
+
+
+## Position-size / TVL sensitivity
+
+`analyzeConstantProductCapitalSensitivity` re-runs one identical historical bar series for an explicitly ordered list of position sizes. Every size is passed through the canonical backtest and its data-quality and allocation-versus-TVL gates. The report retains each scenario as either `ready` with its complete backtest result or `blocked` with the reason; it never silently drops an oversized position.
+
+For context, each scenario reports the position size as a percentage of the lowest and highest observed interval TVL. The allocation-at-minimum-TVL figure is the most restrictive observed size ratio in the supplied history. A ready result only means the simplified model's configured checks passed; it does not prove that the pool could accept the position without market impact, that volume and TVL are correctly synchronized, or that fees would scale linearly with capital.
+
+Use a range of realistic position sizes and compare net return, fees, drawdown, and blocked scenarios. The tool does not extrapolate volume, simulate a price impact caused by the tested position, estimate market capacity, or change the underlying bar data. It is a historical sensitivity diagnostic, not an execution-capacity quote or trading signal.
