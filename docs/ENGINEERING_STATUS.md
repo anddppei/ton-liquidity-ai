@@ -10,7 +10,8 @@
 - Constant-product strategy gate rejects stable-swap, weighted, concentrated, and unknown curves.
 - STON.fi raw pool discovery adapter; malformed records are rejected, and fee units, AMM curve, and provider timestamp must be explicitly resolved before normalization.
 - Paper position ledger interface and in-memory development implementation.
-- HTTP health, dashboard, and ingestion endpoints; production ingestion fails closed without an API token.
+- HTTP health, dashboard, and ingestion endpoints; production startup enforces paper-only mode and a strong ingestion token.
+- Optional exact-origin CORS allowlist for cross-domain Mini App deployments.
 - Payload size, schema, numeric range, HTTPS source, and in-memory capacity checks.
 - Read-only Telegram Mini App dashboard with TON Connect UI; wallet proof verification is not implemented.
 - GitHub Actions workflow for backend tests/typecheck/build and Mini App build.
