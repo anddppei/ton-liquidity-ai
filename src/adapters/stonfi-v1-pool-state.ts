@@ -55,18 +55,6 @@ function parseAtomic(value: string, name: string, allowZero: boolean): bigint {
   return parsed;
 }
 
-const MAX_RAW_AMOUNT = (1n << 256n) - 1n;
-
-function parseAtomic(value: string, name: string, allowZero: boolean): bigint {
-  const pattern = allowZero ? /^(0|[1-9]\\d*)$/ : /^[1-9]\\d*$/;
-  if (typeof value !== "string" || value.length > 78 || !pattern.test(value)) {
-    throw new RangeError(`${name} must be a bounded ${allowZero ? "non-negative" : "positive"} atomic integer string`);
-  }
-  const parsed = BigInt(value);
-  if (parsed > MAX_RAW_AMOUNT) throw new RangeError(`${name} exceeds the 256-bit raw amount limit`);
-  return parsed;
-}
-
 function positiveAtomic(value: string, name: string): bigint {
   return parseAtomic(value, name, false);
 }
