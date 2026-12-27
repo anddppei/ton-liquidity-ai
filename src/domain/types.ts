@@ -10,6 +10,7 @@ export interface PoolSnapshot {
   token1: string;
   tvlUsd: number;
   volume24hUsd: number;
+  /** LP-distributed fee fraction only (not the total swap fee or protocol share). */
   feeRate: number;
   aprReported?: number;
   rewardApr?: number;
