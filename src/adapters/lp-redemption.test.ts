@@ -104,3 +104,27 @@ test("does not claim to authenticate a provider or calculate redemption outputs"
   assert.equal(result.redeemedToken0Amount, observation.redeemedToken0Amount);
   assert.equal(result.redeemedToken1Amount, observation.redeemedToken1Amount);
 });
+
+test("preserves verified masterchain and getter execution block context", () => {
+  const blockContext = {
+    masterchainSeqno: 123456,
+    masterchainRootHash: "a".repeat(64),
+    executionBlocks: [{
+      method: "get_expected_liquidity",
+      workchain: 0,
+      shard: "0",
+      seqno: 987,
+      rootHash: "b".repeat(64),
+      fileHash: "c".repeat(64),
+    }],
+  };
+  const result = assessLpRedemption({ ...observation, blockContext }, expected, policy);
+  assert.deepEqual(result.blockContext, blockContext);
+  assert.throws(() => assessLpRedemption({
+    ...observation,
+    blockContext: { ...blockContext, executionBlocks: [{
+      ...blockContext.executionBlocks[0]!,
+      rootHash: "not-a-hash",
+    }] },
+  }, expected, policy), /invalid execution block/);
+});
