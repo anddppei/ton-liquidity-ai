@@ -55,19 +55,70 @@ export function stonContractLpFeeToFraction(rawLpFee: string): number {
   return value / 10_000;
 }
 
+const STON_POOLS_URL = "https://api.ston.fi/v1/pools";
+const MAX_STON_RESPONSE_BYTES = 8 * 1024 * 1024;
+const MAX_STON_POOL_RECORDS = 10_000;
+
+/** Read a provider response with a hard byte limit before parsing JSON. */
+async function readLimitedJson(response: Response, maxBytes: number): Promise<unknown> {
+  const declaredLength = response.headers.get("content-length");
+  if (declaredLength !== null) {
+    const length = Number(declaredLength);
+    if (!Number.isSafeInteger(length) || length < 0 || length > maxBytes) {
+      throw new Error("STON.fi response exceeds the configured size limit");
+    }
+  }
+  if (!response.body) throw new Error("STON.fi response body is empty");
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        throw new Error("STON.fi response exceeds the configured size limit");
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  try {
+    return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)) as unknown;
+  } catch {
+    throw new Error("STON.fi response is not valid UTF-8 JSON");
+  }
+}
+
 /** Fetch raw pool metadata from the official STON.fi REST API. */
 export async function fetchStonPools(fetcher: typeof fetch = fetch): Promise<StonPoolRecord[]> {
-  const response = await fetcher("https://api.ston.fi/v1/pools", {
+  const response = await fetcher(STON_POOLS_URL, {
     headers: { accept: "application/json" },
     signal: AbortSignal.timeout(12_000),
   });
   if (!response.ok) throw new Error(`STON.fi API returned HTTP ${response.status}`);
-  const body: unknown = await response.json();
+  const contentType = response.headers.get("content-type");
+  if (contentType && !contentType.toLowerCase().includes("application/json")) {
+    throw new Error("STON.fi API returned an unexpected content type");
+  }
+  const body = await readLimitedJson(response, MAX_STON_RESPONSE_BYTES);
   if (!body || typeof body !== "object" || !Array.isArray((body as Record<string, unknown>).pool_list)) {
     throw new Error("STON.fi response does not match expected pool_list schema");
   }
-  return (body as { pool_list: unknown[] }).pool_list.filter(isStonPoolRecord)
-    .filter((pool) => pool.is_locked !== true);
+  const records = (body as { pool_list: unknown[] }).pool_list;
+  if (records.length > MAX_STON_POOL_RECORDS) {
+    throw new Error("STON.fi pool list exceeds the configured record limit");
+  }
+  return records.filter(isStonPoolRecord).filter((pool) => pool.is_locked !== true);
 }
 
 /**
