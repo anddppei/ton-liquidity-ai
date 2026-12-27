@@ -252,7 +252,7 @@ export function createTonCenterStonV1ReadProvider(
         jettonMasterAddress: readAddress(entries[2], "wallet jetton master"),
         walletAddress: Address.parse(lpWalletAddress).toRawString(),
       };
-      return { value, executionBlock };
+      return pinned(value, anchorFor(seqno), executionBlock);
     },
     async getExpectedLiquidity(poolAddress, lpTokenAmountRaw, seqno) {
       if (!/^(0|[1-9]\d*)$/.test(lpTokenAmountRaw)) {
