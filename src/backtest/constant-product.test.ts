@@ -65,3 +65,38 @@ test("rejects arithmetic overflow instead of returning infinite risk or PnL", ()
     feeRate: 0.1, rewardUsd: 1e308, costsUsd: 0,
   }]), /overflowed/);
 });
+
+
+test("dynamic marked-equity fee share compounds only from prior interval equity", () => {
+  const history = [
+    { ...bar, timestamp: "2026-01-01T00:00:00.000Z", relativePriceRatio: 1,
+      hodlValueUsd: 1_000, intervalVolumeUsd: 10_000, tvlUsd: 10_000,
+      feeRate: 0.003, rewardUsd: 0, costsUsd: 0 },
+    { ...bar, timestamp: "2026-01-01T01:00:00.000Z", relativePriceRatio: 1,
+      hodlValueUsd: 2_000, intervalVolumeUsd: 10_000, tvlUsd: 10_000,
+      feeRate: 0.003, rewardUsd: 0, costsUsd: 0 },
+  ];
+  const fixed = backtestConstantProduct(1_000, history);
+  const dynamic = backtestConstantProduct(1_000, history, 0, {
+    feeShareMode: "dynamic_marked_equity",
+  });
+  assert.equal(fixed.feeShareMode, "fixed_initial_capital");
+  assert.equal(dynamic.feeShareMode, "dynamic_marked_equity");
+  assert.equal(fixed.feesEarnedUsd, 6);
+  assert.ok(Math.abs(dynamic.feesEarnedUsd - 6.009) < 1e-12);
+  assert.ok(dynamic.finalLpValueUsd > fixed.finalLpValueUsd);
+});
+
+test("dynamic fee share blocks when marked position exceeds pool TVL", () => {
+  const history = [
+    { ...bar, timestamp: "2026-01-01T00:00:00.000Z", relativePriceRatio: 1,
+      hodlValueUsd: 2_000, intervalVolumeUsd: 0, tvlUsd: 10_000,
+      feeRate: 0, rewardUsd: 0, costsUsd: 0 },
+    { ...bar, timestamp: "2026-01-01T01:00:00.000Z", relativePriceRatio: 1,
+      hodlValueUsd: 2_000, intervalVolumeUsd: 10_000, tvlUsd: 1_000,
+      feeRate: 0.003, rewardUsd: 0, costsUsd: 0 },
+  ];
+  assert.throws(() => backtestConstantProduct(1_000, history, 0, {
+    feeShareMode: "dynamic_marked_equity",
+  }), /cannot exceed interval pool TVL/);
+});
