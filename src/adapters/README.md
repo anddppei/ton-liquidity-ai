@@ -83,3 +83,6 @@ This is not a guessed invariant: in the STON.fi V1 contract implementation, swap
 
 Both token sides are checked using exact integer arithmetic. Any excess or deficit fails closed; the caller must not treat a mismatch as usable liquidity. This catches unsolicited transfers, inconsistent provider responses, incomplete state reads, and accounting drift. The check is valid only for the audited STON.fi V1 contract behavior; do not reuse it for V2 or other DEXs without a separate contract-level audit. Matching provider-reported anchors are still not cryptographic state proofs.
 
+
+
+The HTTP boundary also requires an explicit JSON media type (`application/json` or `application/*+json`), allowing normal charset parameters but rejecting HTML/text responses before JSON parsing. This prevents a proxy/error page from being treated as an API payload.
