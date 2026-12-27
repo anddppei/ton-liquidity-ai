@@ -26,6 +26,18 @@ function isStonPoolRecord(value: unknown): value is StonPoolRecord {
     && (pool.is_locked === undefined || pool.is_locked === null || typeof pool.is_locked === "boolean");
 }
 
+/**
+ * Convert the on-chain STON.fi fee ratio (denominator 10,000) to a fraction.
+ * Use only when the API field is confirmed to expose the raw LP fee component.
+ */
+export function stonContractLpFeeToFraction(rawLpFee: string): number {
+  const value = Number(rawLpFee);
+  if (!Number.isInteger(value) || value < 0 || value > 100) {
+    throw new Error("STON.fi LP fee ratio must be an integer from 0 to 100");
+  }
+  return value / 10_000;
+}
+
 /** Fetch raw pool metadata from the official STON.fi REST API. */
 export async function fetchStonPools(fetcher: typeof fetch = fetch): Promise<StonPoolRecord[]> {
   const response = await fetcher("https://api.ston.fi/v1/pools", {
