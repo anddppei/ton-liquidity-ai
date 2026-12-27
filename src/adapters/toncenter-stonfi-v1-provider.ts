@@ -8,6 +8,7 @@ import type {
   StonV1LpWalletData,
   StonV1LiquidityAmounts,
 } from "./stonfi-v1-read-provider.js";
+import type { StonV1PoolStateProvider } from "./stonfi-v1-pool-state.js";
 
 type LegacyStackEntry = [string, string];
 
@@ -122,7 +123,7 @@ function executionBlockFromResult(result: TonCenterRunResult): StonV1ExecutionBl
  */
 export function createTonCenterStonV1ReadProvider(
   options: TonCenterOptions = {},
-): StonV1ReadProvider {
+): StonV1PoolStateProvider {
   const baseUrl = (options.baseUrl ?? "https://toncenter.com/api/v2").replace(/\/+$/, "");
   const url = new URL(baseUrl);
   if (url.protocol !== "https:" || !url.hostname || url.username || url.password
@@ -275,6 +276,23 @@ export function createTonCenterStonV1ReadProvider(
       const value: StonV1LiquidityAmounts = {
         amount0Raw: readNumber(entries[0], "expected token0 amount"),
         amount1Raw: readNumber(entries[1], "expected token1 amount"),
+      };
+      return pinned(value, anchorFor(seqno), executionBlock);
+    },
+    async getPoolData(poolAddress, seqno) {
+      const { result, executionBlock } = await runGetMethod(poolAddress, "get_pool_data", [], seqno);
+      const entries = stack(result, 10);
+      const value = {
+        reserve0Raw: readNumber(entries[0], "reserve0"),
+        reserve1Raw: readNumber(entries[1], "reserve1"),
+        token0WalletAddress: readAddress(entries[2], "token0 wallet"),
+        token1WalletAddress: readAddress(entries[3], "token1 wallet"),
+        lpFeeRaw: readNumber(entries[4], "LP fee"),
+        protocolFeeRaw: readNumber(entries[5], "protocol fee"),
+        referralFeeRaw: readNumber(entries[6], "referral fee"),
+        protocolFeeAddress: readAddress(entries[7], "protocol fee address"),
+        collectedProtocolFee0Raw: readNumber(entries[8], "collected token0 protocol fee"),
+        collectedProtocolFee1Raw: readNumber(entries[9], "collected token1 protocol fee"),
       };
       return pinned(value, anchorFor(seqno), executionBlock);
     },
