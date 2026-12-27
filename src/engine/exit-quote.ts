@@ -155,6 +155,10 @@ export function quoteConstantProductExit(
   if (netProceedsUsd <= 0) reasons.push("Estimated gas cost consumes all quoted output value");
 
   return {
+    dex: input.dex,
+    poolId: input.poolId,
+    tokenIn: input.tokenIn,
+    tokenOut: input.tokenOut,
     amountIn: input.amountIn,
     reserveIn: input.reserveIn,
     reserveOut: input.reserveOut,
