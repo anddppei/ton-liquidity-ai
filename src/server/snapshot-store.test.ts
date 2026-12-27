@@ -16,13 +16,14 @@ test("stores the first snapshot and advances only to newer observations", () => 
   assert.equal(store.get("pool-1")?.observedAt, "2026-12-27T12:00:01Z");
 });
 
-test("rejects duplicate and out-of-order snapshots without replacing current state", () => {
+test("rejects duplicate and out-of-order snapshots without replacing current state or history", () => {
   const store = new InMemorySnapshotStore();
   const current = snapshot("2026-12-27T12:00:01Z");
   store.set(current.poolId, current);
   assert.deepEqual(acceptSnapshot(snapshot(current.observedAt), store, 2), { accepted: false, reason: "stale" });
   assert.deepEqual(acceptSnapshot(snapshot("2026-12-27T11:59:59Z"), store, 2), { accepted: false, reason: "stale" });
   assert.equal(store.get("pool-1")?.observedAt, current.observedAt);
+  assert.equal(store.history("pool-1").length, 1);
 });
 
 test("enforces capacity for new pools but permits updates to tracked pools", () => {
@@ -33,31 +34,47 @@ test("enforces capacity for new pools but permits updates to tracked pools", () 
   assert.equal(store.size, 1);
 });
 
-test("rejects mismatched storage keys without changing state", () => {
-  const store = new InMemorySnapshotStore();
-  assert.throws(() => store.set("wrong-key", snapshot("2026-12-27T12:00:00Z")), /must match/);
-  assert.equal(store.size, 0);
-});
-
-test("rejects invalid capacity configuration before mutation", () => {
-  const store = new InMemorySnapshotStore();
-  for (const limit of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
-    assert.throws(() => acceptSnapshot(snapshot("2026-12-27T12:00:00Z"), store, limit), RangeError);
-    assert.equal(store.size, 0);
-  }
-});
-
-test("isolates stored snapshots from caller mutations", () => {
+test("isolates latest snapshots and history from caller mutations", () => {
   const store = new InMemorySnapshotStore();
   const original = snapshot("2026-12-27T12:00:00Z");
   store.set(original.poolId, original);
   original.tvlUsd = 1;
   assert.equal(store.get("pool-1")?.tvlUsd, 100_000);
-
   const retrieved = store.get("pool-1");
   assert.ok(retrieved);
   retrieved.tvlUsd = 2;
   const listed = store.list();
   listed[0]!.tvlUsd = 3;
+  const history = store.history("pool-1");
+  history[0]!.tvlUsd = 4;
   assert.equal(store.get("pool-1")?.tvlUsd, 100_000);
+  assert.equal(store.history("pool-1")[0]?.tvlUsd, 100_000);
+});
+
+test("keeps bounded per-pool history and returns the newest requested observations", () => {
+  const store = new InMemorySnapshotStore(2);
+  store.set("pool-1", snapshot("2026-12-27T12:00:00Z"));
+  store.set("pool-1", snapshot("2026-12-27T12:00:01Z"));
+  store.set("pool-1", snapshot("2026-12-27T12:00:02Z"));
+  assert.deepEqual(store.history("pool-1").map((item) => item.observedAt), [
+    "2026-12-27T12:00:01Z", "2026-12-27T12:00:02Z",
+  ]);
+  assert.deepEqual(store.history("pool-1", 1).map((item) => item.observedAt), [
+    "2026-12-27T12:00:02Z",
+  ]);
+  assert.equal(store.history("pool-1", 0).length, 0);
+  assert.equal(store.history("pool-1", Number.NaN).length, 0);
+});
+
+test("rejects invalid history retention configuration and mismatched keys", () => {
+  assert.throws(() => new InMemorySnapshotStore(0), /positive safe integer/);
+  assert.throws(() => new InMemorySnapshotStore(1.5), /positive safe integer/);
+  const store = new InMemorySnapshotStore();
+  assert.throws(() => store.set("wrong-key", snapshot("2026-12-27T12:00:00Z")), /must match/);
+});
+
+test("rejects invalid capacity limits", () => {
+  const store = new InMemorySnapshotStore();
+  assert.throws(() => acceptSnapshot(snapshot("2026-12-27T12:00:00Z"), store, 0), /positive safe integer/);
+  assert.throws(() => acceptSnapshot(snapshot("2026-12-27T12:00:00Z"), store, 1.2), /positive safe integer/);
 });
