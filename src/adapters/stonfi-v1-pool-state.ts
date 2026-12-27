@@ -120,3 +120,95 @@ export async function readStonV1PoolState(input: {
     lpFeeRate: Number(lpFee) / 10_000,
   };
 }
+
+
+export interface StonV1VerifiedTokenWallet {
+  walletAddress: string;
+  ownerAddress: string;
+  jettonMasterAddress: string;
+  balanceRaw: string;
+  executionBlock?: StonV1PinnedRead<unknown>["executionBlock"];
+}
+
+export interface StonV1VerifiedPoolState extends StonV1PoolState {
+  token0WalletAudit: StonV1VerifiedTokenWallet;
+  token1WalletAudit: StonV1VerifiedTokenWallet;
+}
+
+/**
+ * Reads pool data and independently inspects both token-wallet get_wallet_data
+ * results at the same masterchain seqno. A wallet is accepted only when its
+ * owner is the pool contract and its jetton master matches the configured
+ * expected token master in the exact pool order.
+ *
+ * This verifies getter-reported structure, not provider honesty or state proofs.
+ */
+export async function readVerifiedStonV1PoolState(input: {
+  provider: StonV1PoolStateProvider;
+  poolAddress: string;
+  expectedToken0Master: string;
+  expectedToken1Master: string;
+  now?: () => number;
+}): Promise<StonV1VerifiedPoolState> {
+  const { provider } = input;
+  const normalize = provider.normalizeAddress ?? ((address: string) => address);
+  const expected0 = normalize(input.expectedToken0Master);
+  const expected1 = normalize(input.expectedToken1Master);
+  if (!expected0 || !expected1 || expected0 === expected1) {
+    throw new RangeError("Expected token master addresses must be non-empty and distinct");
+  }
+  const state = await readStonV1PoolState({
+    provider,
+    poolAddress: input.poolAddress,
+    now: input.now,
+  });
+  const seqno = state.masterchainAnchor.seqno;
+  const [token0Read, token1Read] = await Promise.all([
+    provider.getLpWalletData(state.token0WalletAddress, seqno),
+    provider.getLpWalletData(state.token1WalletAddress, seqno),
+  ]);
+  for (const [name, read] of [["token0 wallet", token0Read], ["token1 wallet", token1Read]] as const) {
+    if (read.anchor.seqno !== state.masterchainAnchor.seqno
+      || read.anchor.rootHash !== state.masterchainAnchor.rootHash) {
+      throw new Error(`${name} was not read at the pinned masterchain anchor`);
+    }
+  }
+  const pool = normalize(state.poolAddress);
+  function audit(
+    name: string,
+    expectedWallet: string,
+    expectedMaster: string,
+    read: StonV1PinnedRead<{
+      walletAddress: string;
+      ownerAddress: string;
+      jettonMasterAddress: string;
+      balanceRaw: string;
+    }>,
+  ): StonV1VerifiedTokenWallet {
+    const walletAddress = normalize(read.value.walletAddress);
+    const ownerAddress = normalize(read.value.ownerAddress);
+    const jettonMasterAddress = normalize(read.value.jettonMasterAddress);
+    positiveAtomic(read.value.balanceRaw, `${name} balanceRaw`);
+    if (walletAddress !== normalize(expectedWallet)) {
+      throw new Error(`${name} getter returned a different wallet address`);
+    }
+    if (ownerAddress !== pool) {
+      throw new Error(`${name} wallet owner is not the expected pool contract`);
+    }
+    if (jettonMasterAddress !== expectedMaster) {
+      throw new Error(`${name} wallet jetton master does not match configured token master`);
+    }
+    return {
+      walletAddress,
+      ownerAddress,
+      jettonMasterAddress,
+      balanceRaw: read.value.balanceRaw,
+      ...(read.executionBlock ? { executionBlock: { ...read.executionBlock } } : {}),
+    };
+  }
+  return {
+    ...state,
+    token0WalletAudit: audit("token0", state.token0WalletAddress, expected0, token0Read),
+    token1WalletAudit: audit("token1", state.token1WalletAddress, expected1, token1Read),
+  };
+}
