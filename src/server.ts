@@ -35,6 +35,7 @@ function isSnapshot(v: unknown): v is PoolSnapshot {
   if (!v || typeof v !== "object" || Array.isArray(v)) return false;
   const p = v as Record<string, unknown>;
   if (!isNonEmptyString(p.poolId) || !isNonEmptyString(p.token0) || !isNonEmptyString(p.token1)) return false;
+  if (!["constant_product", "stable_swap", "weighted_stable_swap", "weighted_constant_product", "concentrated", "unknown"].includes(String(p.poolCurve))) return false;
   if (!isFiniteNonNegative(p.tvlUsd) || p.tvlUsd === 0 || !isFiniteNonNegative(p.volume24hUsd)) return false;
   if (typeof p.feeRate !== "number" || !Number.isFinite(p.feeRate) || p.feeRate < 0 || p.feeRate > 0.1) return false;
   if (p.rewardApr !== undefined && !isFiniteNonNegative(p.rewardApr)) return false;
