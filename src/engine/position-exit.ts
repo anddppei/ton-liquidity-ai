@@ -42,28 +42,71 @@ function nonNegative(name: string, value: number): void {
   }
 }
 
+function approximatelyEqual(actual: number, expected: number): boolean {
+  if (!Number.isFinite(actual) || !Number.isFinite(expected)) return false;
+  return Math.abs(actual - expected) <= 1e-9 * Math.max(1, Math.abs(actual), Math.abs(expected));
+}
+
 function validateLeg(name: string, leg: PositionExitLeg): void {
-  if (!leg.token.trim()) throw new RangeError(`${name}.token must not be empty`);
-  if (!leg.settlementAsset.trim()) throw new RangeError(`${name}.settlementAsset must not be empty`);
-  positive(`${name}.redeemedAmount`, leg.redeemedAmount);
-  if (!Number.isFinite(leg.quote.amountIn) || leg.quote.amountIn !== leg.redeemedAmount) {
-    throw new RangeError(`${name} quote amountIn must exactly match the redeemed amount`);
+  if (!leg.token.trim()) throw new RangeError(name + ".token must not be empty");
+  if (!leg.settlementAsset.trim()) throw new RangeError(name + ".settlementAsset must not be empty");
+  positive(name + ".redeemedAmount", leg.redeemedAmount);
+  const quote = leg.quote;
+  if (!Number.isFinite(quote.amountIn) || quote.amountIn !== leg.redeemedAmount) {
+    throw new RangeError(name + " quote amountIn must exactly match the redeemed amount");
   }
-  if (leg.quote.amountOut <= 0) throw new RangeError(`${name}.quote.amountOut must be greater than zero`);
+  positive(name + ".quote.reserveIn", quote.reserveIn);
+  positive(name + ".quote.reserveOut", quote.reserveOut);
+  positive(name + ".quote.tokenOutPriceUsd", quote.tokenOutPriceUsd);
+  if (!Number.isFinite(quote.feeRate) || quote.feeRate < 0 || quote.feeRate > 0.1) {
+    throw new RangeError(name + ".quote.feeRate must be between 0 and 0.1");
+  }
   for (const [field, value] of Object.entries({
-    amountOut: leg.quote.amountOut,
-    grossProceedsUsd: leg.quote.grossProceedsUsd,
-    slippageCostUsd: leg.quote.slippageCostUsd,
-    gasCostUsd: leg.quote.gasCostUsd,
-    estimatedExitCostUsd: leg.quote.estimatedExitCostUsd,
-  })) nonNegative(`${name}.quote.${field}`, value);
-  if (!Number.isFinite(leg.quote.netProceedsUsd)) throw new RangeError(`${name}.quote.netProceedsUsd must be finite`);
-  const expectedExitCost = leg.quote.slippageCostUsd + leg.quote.gasCostUsd;
-  const expectedNet = leg.quote.grossProceedsUsd - expectedExitCost;
-  const tolerance = 1e-9 * Math.max(1, Math.abs(expectedNet), Math.abs(leg.quote.netProceedsUsd));
-  if (Math.abs(leg.quote.estimatedExitCostUsd - expectedExitCost) > tolerance
-    || Math.abs(leg.quote.netProceedsUsd - expectedNet) > tolerance) {
-    throw new RangeError(`${name} quote proceeds and exit costs are inconsistent`);
+    amountOut: quote.amountOut, spotAmountOut: quote.spotAmountOut, feeAmountIn: quote.feeAmountIn,
+    slippageCostUsd: quote.slippageCostUsd, grossProceedsUsd: quote.grossProceedsUsd,
+    gasCostUsd: quote.gasCostUsd, estimatedExitCostUsd: quote.estimatedExitCostUsd,
+  })) nonNegative(name + ".quote." + field, value);
+  for (const [field, value] of Object.entries({
+    curveImpactFraction: quote.curveImpactFraction, feeImpactFraction: quote.feeImpactFraction,
+    totalPriceImpactFraction: quote.totalPriceImpactFraction, reserveShareFraction: quote.reserveShareFraction,
+  })) {
+    if (!Number.isFinite(value) || value < 0 || value > 1) {
+      throw new RangeError(name + ".quote." + field + " must be a fraction between 0 and 1");
+    }
+  }
+  if (!Number.isFinite(quote.netProceedsUsd) || !Number.isFinite(quote.quoteAgeMs) || !Number.isFinite(quote.priceAgeMs)) {
+    throw new RangeError(name + " quote contains non-finite accounting or freshness values");
+  }
+  if (!Array.isArray(quote.reasons) || quote.reasons.some((reason) => typeof reason !== "string" || !reason.trim())
+    || (quote.status !== "ready" && quote.status !== "blocked")
+    || (quote.status === "ready" && quote.reasons.length > 0)
+    || (quote.status === "blocked" && quote.reasons.length === 0)) {
+    throw new RangeError(name + " quote status and reasons are inconsistent");
+  }
+
+  const spotAmountOut = quote.amountIn * quote.reserveOut / quote.reserveIn;
+  const feeAmountIn = quote.amountIn * quote.feeRate;
+  const effectiveInput = quote.amountIn - feeAmountIn;
+  const amountOut = quote.reserveOut * effectiveInput / (quote.reserveIn + effectiveInput);
+  const noFeeAmountOut = quote.reserveOut * quote.amountIn / (quote.reserveIn + quote.amountIn);
+  const expected = {
+    spotAmountOut, feeAmountIn, amountOut,
+    curveImpactFraction: 1 - noFeeAmountOut / spotAmountOut,
+    feeImpactFraction: 1 - amountOut / noFeeAmountOut,
+    totalPriceImpactFraction: 1 - amountOut / spotAmountOut,
+    reserveShareFraction: quote.amountIn / quote.reserveIn,
+    slippageCostUsd: (spotAmountOut - amountOut) * quote.tokenOutPriceUsd,
+    grossProceedsUsd: spotAmountOut * quote.tokenOutPriceUsd,
+  };
+  const expectedExitCost = expected.slippageCostUsd + quote.gasCostUsd;
+  const expectedNet = expected.grossProceedsUsd - expectedExitCost;
+  const fields = ["spotAmountOut", "feeAmountIn", "amountOut", "curveImpactFraction",
+    "feeImpactFraction", "totalPriceImpactFraction", "reserveShareFraction",
+    "slippageCostUsd", "grossProceedsUsd"] as const;
+  if (fields.some((field) => !approximatelyEqual(quote[field], expected[field]))
+    || !approximatelyEqual(quote.estimatedExitCostUsd, expectedExitCost)
+    || !approximatelyEqual(quote.netProceedsUsd, expectedNet)) {
+    throw new RangeError(name + " quote arithmetic is inconsistent with its retained reserve/fee inputs");
   }
 }
 
