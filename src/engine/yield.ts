@@ -15,7 +15,7 @@ const finiteNonNegative = (n: number): boolean => Number.isFinite(n) && n >= 0;
  * pre-IL APR: it is not net LP return and is not a forecast.
  * feeRate must be a decimal fraction (0.003 = 0.30%).
  */
-export function estimateNetYield(pool: PoolSnapshot): YieldEstimate {
+export function estimatePreIlYield(pool: PoolSnapshot): YieldEstimate {
   const warnings: string[] = [];
   if (!finiteNonNegative(pool.tvlUsd) || pool.tvlUsd === 0) throw new Error("TVL must be greater than zero");
   if (!finiteNonNegative(pool.volume24hUsd)) throw new Error("24h volume must be non-negative");
@@ -54,5 +54,5 @@ export function constantProductIlPercent(relativePriceRatio: number): number {
     throw new Error("relativePriceRatio must be finite and greater than zero");
   }
   const ratioRoot = Math.sqrt(relativePriceRatio);
-  return (2 * ratioRoot / (1 + relativePriceRatio) - 1) * 100;
+  return (1 - 2 * ratioRoot / (1 + relativePriceRatio)) * 100;
 }
