@@ -71,3 +71,18 @@ Inputs must use a continuous, consistently denominated price ratio and synchroni
 The evaluator requires one timestamp-aligned regime assessment per source bar, contiguous test slices, and a training endpoint immediately before each test window. Overlapping test windows are rejected to prevent double counting. Intervals whose regime classifier has not yet accumulated its full trailing window are excluded and counted explicitly.
 
 This is interval PnL attribution, not a compounded portfolio equity curve or a complete walk-forward strategy optimizer. The existing constant-product fee-share approximation remains in force. Regime groups with few observations are descriptive only; do not rank or select a strategy from sparse samples. A credible strategy review must also inspect each fold, all regime sample sizes, data provenance, drawdowns, costs, and independent validation. No regime result automatically enables ENTER or real execution.
+
+## Walk-forward risk and sample sufficiency
+
+The walk-forward regime report also exposes per-fold out-of-sample risk metrics:
+
+- LP and HODL PnL and their difference for each test fold.
+- Maximum peak-to-trough drawdown in USD and percent, calculated from a fold-local equity path initialized at the configured initial capital.
+- Sample standard deviation of interval LP PnL and the percentage of positive LP intervals.
+- Regime-conditional PnL and drawdown within each fold.
+
+Regime-conditional drawdown is calculated on the ordered subset of test intervals assigned to that regime, with a fresh initial-capital baseline. It is a conditional diagnostic, not the drawdown of a continuously held regime-switching portfolio. The overall fold drawdown includes every test interval, including intervals whose regime is still `insufficient_data`.
+
+Each regime receives a sample status. By default, at least 30 unique test intervals and 3 distinct folds are required before the regime is marked `sufficient`; both thresholds are configurable. This is a conservative reporting gate, not a statistical significance test. Also inspect fold-to-fold PnL dispersion and the number of positive folds; a positive aggregate result can conceal unstable or concentrated performance.
+
+The report's overall PnL totals include all unique out-of-sample test intervals. Regime-group totals include only intervals with a valid regime classification, so their sum can be lower when warm-up intervals are excluded. Test windows may not overlap. Fold metrics always use canonical source-history bars; supplied fold objects are checked for timestamps and boundaries, not trusted as an alternate source of financial values.
