@@ -125,3 +125,9 @@ The result remains gross fee APR screening from one trailing 24-hour window annu
 ### STON.fi V1 fee APR input consistency
 
 The integrated fee APR helper also re-checks its runtime inputs before annualization: each token wallet audit must match the pool's wallet address and owner; the observed wallet balance must exactly equal reserve plus collected protocol fees; the LP fee fraction must equal the raw on-chain fee divided by 10,000; the valuation TVL must reconcile to its two token amounts and USD marks; and the volume consensus source count/IDs must be internally consistent. These checks protect against hand-assembled or mutated typed objects crossing the integration boundary. They do not authenticate the upstream provider or replace the original resolver/source trust policies.
+
+## STON.fi V1 sequential state consistency
+
+`stonfi-v1-state-sequence.ts` validates two already wallet-reconciled V1 pool states before a caller appends the newer observation to a research history. It binds the transition to the same pool address, canonical HTTPS provider endpoint, token masters in exact token order, and token-wallet addresses. It rejects duplicate or regressing masterchain seqnos, conflicting roots at one seqno, non-increasing observation timestamps, and snapshots without both successful wallet-balance reconciliations.
+
+Accepted transitions report the seqno gap, elapsed observation time, and exact atomic reserve deltas. A seqno gap is diagnostic rather than an automatic rejection because a pool need not update in every masterchain block. This validator does not prove canonical chain history, detect all reorgs, authenticate the RPC provider, or verify state proofs; it is a strict consistency boundary for caller-managed history. It must not be interpreted as a live feed or an execution authorization.
