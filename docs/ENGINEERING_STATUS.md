@@ -188,3 +188,8 @@ The backtest now explicitly rejects non-finite intermediate or final arithmetic 
 
 
 Stress-test output now compares baseline and stressed marked-equity risk as well as terminal economics: max drawdown in USD and percentage points, worst interval PnL, and positive interval rate percentage-point change. Comparison arithmetic is checked for non-finite overflow. This remains deterministic scenario analysis over supplied historical bars, not a probability model or forecast.
+
+
+### Full-cost LP position accounting
+
+The constant-product backtest now exposes operating costs and one-time exit cost as separate result fields, while retaining the aggregate costs field for compatibility. Added `summarizePositionEconomics` to account for a one-time entry cost paid in addition to deployed principal. It reports total cash outlay, net LP PnL/return on total outlay, HODL net comparison, fees, rewards, operating/entry/exit costs and LP-vs-HODL outperformance. It validates cost-breakdown consistency and rejects non-finite arithmetic. This remains a historical accounting layer; it does not source or validate actual execution costs.
