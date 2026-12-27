@@ -6,8 +6,9 @@
 - Exact 50/50 constant-product IL scenario formula from relative price ratio, with unit tests.
 - Historical constant-product scenario backtester comparing LP value against HODL, with interval fee accrual, realized rewards, gas/other costs, exit costs, and input validation.
 - Entry gate unconditionally blocks ENTER signals until position-specific IL, gas, slippage, and exit-cost models are validated.
-- Risk scoring for stale/future data, TVL, volume, volatility, and unknown DEX source.
-- STON.fi raw pool discovery adapter; fee units and provider timestamp must be explicitly resolved before normalization.
+- Explicit pool-curve classification (constant product, stable swap, weighted variants, concentrated, unknown); risk scoring for stale/future data, TVL, volume, volatility, and unverified curve/source.
+- Constant-product strategy gate rejects stable-swap, weighted, concentrated, and unknown curves.
+- STON.fi raw pool discovery adapter; malformed records are rejected, and fee units, AMM curve, and provider timestamp must be explicitly resolved before normalization.
 - Paper position ledger interface and in-memory development implementation.
 - HTTP health, dashboard, and ingestion endpoints; production ingestion fails closed without an API token.
 - Payload size, schema, numeric range, HTTPS source, and in-memory capacity checks.
