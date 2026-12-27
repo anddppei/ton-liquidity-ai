@@ -205,3 +205,17 @@ test("rejects invalid UTF-8 rather than decoding replacement characters", async 
   await writeFile(path, Buffer.from([0xff, 0xfe, 0xfd]));
   await assert.rejects(FileStonV1StateJournal.open(path), /invalid UTF-8/);
 });
+
+test("failed recovery releases the writer lock so a repaired journal can reopen", async (t) => {
+  const { path } = await fixture(t);
+  await writeFile(path, Buffer.from([0xff, 0xfe, 0xfd]));
+  await assert.rejects(FileStonV1StateJournal.open(path), /invalid UTF-8/);
+
+  // A failed startup must not strand the exclusive lock.
+  await writeFile(path, "");
+  const recovered = await FileStonV1StateJournal.open(path);
+  await recovered.append(state(100, 0, "a"));
+  assert.equal((await recovered.latest())?.masterchainAnchor.seqno, 100);
+  await recovered.close();
+});
+
