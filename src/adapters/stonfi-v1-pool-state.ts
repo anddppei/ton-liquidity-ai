@@ -44,14 +44,14 @@ export interface StonV1PoolState {
 }
 
 function positiveAtomic(value: string, name: string): bigint {
-  if (!/^(0|[1-9]\\d*)$/.test(value)) throw new RangeError(`${name} must be an atomic integer string`);
+  if (!/^(0|[1-9]\d*)$/.test(value)) throw new RangeError(`${name} must be an atomic integer string`);
   const parsed = BigInt(value);
   if (parsed <= 0n) throw new RangeError(`${name} must be positive`);
   return parsed;
 }
 
 function nonNegativeAtomic(value: string, name: string): bigint {
-  if (!/^(0|[1-9]\\d*)$/.test(value)) throw new RangeError(`${name} must be an atomic integer string`);
+  if (!/^(0|[1-9]\d*)$/.test(value)) throw new RangeError(`${name} must be an atomic integer string`);
   return BigInt(value);
 }
 
