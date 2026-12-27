@@ -70,3 +70,6 @@ This is a structural identity check against provider-reported getter results, no
 
 
 The TON Center HTTP provider also caps response bodies (default 1 MiB; configurable from 1 KiB to 16 MiB), checks declared and streamed byte counts, and decodes UTF-8 strictly before JSON parsing. Oversized, malformed UTF-8, or invalid JSON responses fail closed; no partial or stale response is used.
+
+
+TON Center numeric stack values are now bounded before `BigInt` conversion: the adapter accepts only non-negative TVM integers below `2^256`, rejects textual values longer than 78 digits, and fails closed on out-of-range values. This protects parsing from oversized numeric payloads; it does not validate token economics or authenticate RPC state.
