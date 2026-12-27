@@ -11,6 +11,9 @@ export type StonV1ObservationResult =
       transition: StonV1StateTransition | undefined;
       masterchainSeqno: number;
       observedAt: string;
+      sequenceGap: boolean;
+      seqnoDelta: number | null;
+      elapsedMs: number | null;
     }
   | {
       accepted: false;
@@ -65,6 +68,9 @@ export async function observeStonV1PoolOnce(input: {
       transition,
       masterchainSeqno: state.masterchainAnchor.seqno,
       observedAt: state.observedAt,
+      sequenceGap: transition !== undefined && transition.seqnoDelta > 1,
+      seqnoDelta: transition?.seqnoDelta ?? null,
+      elapsedMs: transition?.elapsedMs ?? null,
     };
   } catch {
     return { accepted: false, stage: "persist", code: "repository_write_failed" };
