@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fetchStonPools, normalizeStonPool, stonContractLpFeeToFraction, type StonPoolRecord } from "./stonfi.js";
+import { fetchStonPools, inferStonPoolCurve, normalizeStonPool, stonContractLpFeeToFraction, type StonPoolRecord } from "./stonfi.js";
 
 const raw: StonPoolRecord = {
   address: "pool-address", token0_address: "token-a", token1_address: "token-b",
@@ -34,4 +34,11 @@ test("STON.fi normalization rejects unresolved fee units", () => {
 test("STON.fi LP fee converter uses the 10,000 denominator", () => {
   assert.equal(stonContractLpFeeToFraction("20"), 0.002);
   assert.throws(() => stonContractLpFeeToFraction("300"), /integer from 0 to 100/);
+});
+
+test("STON.fi curve inference never assumes constant product from missing metadata", () => {
+  assert.equal(inferStonPoolCurve(raw), "unknown");
+  assert.equal(inferStonPoolCurve({ ...raw, amp: "1000" }), "stable_swap");
+  assert.equal(inferStonPoolCurve({ ...raw, amp: "1000", w0: "500000" }), "weighted_stable_swap");
+  assert.equal(inferStonPoolCurve({ ...raw, w0: "500000" }), "weighted_constant_product");
 });
