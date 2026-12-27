@@ -173,3 +173,9 @@ The same module adds a fee APR screening calculation from consensus 24h USD volu
 Added `src/adapters/stonfi-v1-fee-apr.ts` with focused tests. The helper binds LP fee rate to the reconciled STON.fi V1 pool state, TVL to the USD valuation of that exact pool address and token order, and volume to the caller's canonical pool ID with DEX identity `stonfi`. It delegates the final arithmetic to the existing fee APR screening function, preserving its timestamp-alignment guard. The helper does not assume that a canonical provider pool ID is identical to an on-chain pool address.
 
 Tests cover the valid join and reject cross-pool valuation, wrong DEX/volume identity, unreconciled pool state, token-master order mismatch, invalid LP fee, and timestamp skew. This closes a provenance-mixing risk but does not produce net yield or an actionable signal. The 24-hour annualization remains a gross screening estimate; IL, rewards, compounding, gas, slippage and exit costs are excluded.
+
+### STON.fi V1 fee APR integration-boundary hardening
+
+Hardened `estimateStonV1FeeApr` with runtime consistency checks before annualization. It now rechecks both token-wallet ownership/address and exact reserve-plus-collected-fee accounting, verifies the LP fee fraction against the raw V1 fee integer and 10,000 divider, recomputes TVL from the valuation's token amounts and USD prices, and validates volume source-count/ID consistency. Regression tests cover tampered TVL, LP fee drift, wallet/reconciliation mismatches, and malformed consensus metadata.
+
+These checks defend against accidental or malicious mutation of typed objects between adapters. They do not authenticate TON Center or market-data providers, establish true source independence, or provide cryptographic state proofs.
