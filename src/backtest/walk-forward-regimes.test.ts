@@ -154,3 +154,17 @@ test("uses source-history values rather than altered fold payloads", () => {
   assert.notEqual(report.totalHodlPnlUsd, 999_999);
   assert.equal(report.totalHodlPnlUsd, 20);
 });
+
+
+test("walk-forward regime evaluator uses the selected chronological fee-share mode", () => {
+  const history = bars(7);
+  const folds = createWalkForwardFolds(history, 3, 2);
+  const assessments = regimeAssessments(history).map((assessment) => ({
+    ...assessment, regime: "rising" as const,
+  }));
+  const fixed = evaluateWalkForwardByRegime(history, assessments, folds, 1_000);
+  const dynamic = evaluateWalkForwardByRegime(history, assessments, folds, 1_000, {
+    feeShareMode: "dynamic_marked_equity",
+  });
+  assert.notEqual(dynamic.totalLpPnlUsd, fixed.totalLpPnlUsd);
+});
