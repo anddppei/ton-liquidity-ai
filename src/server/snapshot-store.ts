@@ -5,15 +5,9 @@ export type SnapshotAcceptance =
   | { accepted: true }
   | { accepted: false; reason: "capacity" | "stale" };
 
-export interface SnapshotStore {
-  readonly size: number;
-  get(poolId: string): PoolSnapshot | undefined;
-  list(): PoolSnapshot[];
-  history(poolId: string, limit?: number): PoolSnapshot[];
-  /** Atomically applies freshness, capacity, and mutation for one pool snapshot. */
+export interface SnapshotAcceptanceStore {
+  /** Implement freshness, capacity, and persistence in one transaction. */
   accept(snapshot: PoolSnapshot, maxSnapshots: number): Promise<SnapshotAcceptance>;
-  /** Low-level insertion for controlled initialization; still enforces per-pool ordering. */
-  set(poolId: string, snapshot: PoolSnapshot): void;
 }
 
 function cloneSnapshot(snapshot: PoolSnapshot): PoolSnapshot {
@@ -25,7 +19,7 @@ function cloneSnapshot(snapshot: PoolSnapshot): PoolSnapshot {
  * accept() is asynchronous at the interface boundary; this in-memory implementation mutates synchronously before resolving. A persistent adapter
  * must implement the same contract inside a database transaction.
  */
-export class InMemorySnapshotStore implements SnapshotStore {
+export class InMemorySnapshotStore implements SnapshotAcceptanceStore {
   private readonly snapshots = new Map<string, PoolSnapshot>();
   private readonly histories = new Map<string, PoolSnapshot[]>();
 
@@ -97,7 +91,7 @@ export class InMemorySnapshotStore implements SnapshotStore {
 /** Backwards-compatible helper; implementations perform the operation atomically. */
 export function acceptSnapshot(
   snapshot: PoolSnapshot,
-  store: SnapshotStore,
+  store: SnapshotAcceptanceStore,
   maxSnapshots: number,
 ): Promise<SnapshotAcceptance> {
   return store.accept(snapshot, maxSnapshots);
