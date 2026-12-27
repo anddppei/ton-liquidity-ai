@@ -152,3 +152,8 @@ Operational limits are intentional: this is local filesystem persistence, not a 
 The local V1 journal now snapshots caller input before queuing writes, rejects new appends as soon as shutdown begins, drains previously accepted writes before releasing its lock, and permanently faults the current instance after any uncertain write/sync failure. Recovery rejects invalid UTF-8 rather than silently decoding replacement characters. The standalone snapshot validator also checks calendar-valid timezone-qualified timestamps, fee-component bounds, consistency between raw LP fee and normalized LP fee rate, and non-negative collected-fee amounts before the first history entry can be accepted.
 
 These checks reduce local corruption and lifecycle races; they do not provide distributed locking, cloud durability, TON state-proof verification, or reorg finality.
+
+
+## STON.fi V1 state repository boundary
+
+`stonfi-v1-state-repository.ts` defines the asynchronous `StonV1StateRepository` contract for append, latest-state reads, history reads, and close. All reads are Promise-based so a future PostgreSQL implementation can query durable state without exposing synchronous database access. `FileStonV1StateJournal` implements this contract for a single pool per journal file. The contract does not itself guarantee transactionality: a remote implementation must serialize/lock per pool, validate against the committed head, and commit history plus head atomically. The current file journal remains single-process/single-writer and is not a distributed repository.
