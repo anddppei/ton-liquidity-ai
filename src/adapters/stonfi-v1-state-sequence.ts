@@ -43,7 +43,7 @@ function atomic(value: string, name: string): bigint {
 }
 
 function observationTime(value: string, name: string): number {
-  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\\.(\d{1,9}))?(Z|([+-])(\d{2}):(\d{2}))$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?(Z|([+-])(\d{2}):(\d{2}))$/.exec(value);
   if (!match) return fail(`${name} must be a timezone-qualified ISO timestamp`);
   const [, yearText, monthText, dayText, hourText, minuteText, secondText, fraction, , , offsetHourText, offsetMinuteText] = match;
   const year = Number(yearText);
