@@ -9,6 +9,8 @@ export interface StonPoolRecord {
   volume_24h_usd: string | null;
   deprecated: boolean;
   is_locked?: boolean | null;
+  amp?: string | null;
+  w0?: string | null;
 }
 
 export interface StonPoolResponse { pool_list: StonPoolRecord[] }
@@ -23,7 +25,22 @@ function isStonPoolRecord(value: unknown): value is StonPoolRecord {
     && (typeof pool.lp_total_supply_usd === "string" || pool.lp_total_supply_usd === null)
     && (typeof pool.volume_24h_usd === "string" || pool.volume_24h_usd === null)
     && pool.deprecated === false
-    && (pool.is_locked === undefined || pool.is_locked === null || typeof pool.is_locked === "boolean");
+    && (pool.is_locked === undefined || pool.is_locked === null || typeof pool.is_locked === "boolean")
+    && (pool.amp === undefined || pool.amp === null || typeof pool.amp === "string")
+    && (pool.w0 === undefined || pool.w0 === null || typeof pool.w0 === "string");
+}
+
+/**
+ * Infer non-constant STON.fi pool curves only when metadata proves their presence.
+ * Absence of amp/w0 is not proof of constant-product; that requires a verified router/version lookup.
+ */
+export function inferStonPoolCurve(raw: StonPoolRecord): PoolCurve {
+  const hasAmp = raw.amp !== undefined && raw.amp !== null;
+  const hasWeight = raw.w0 !== undefined && raw.w0 !== null;
+  if (hasAmp && hasWeight) return "weighted_stable_swap";
+  if (hasAmp) return "stable_swap";
+  if (hasWeight) return "weighted_constant_product";
+  return "unknown";
 }
 
 /**
