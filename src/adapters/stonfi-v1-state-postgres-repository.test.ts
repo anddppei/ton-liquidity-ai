@@ -49,6 +49,10 @@ class MemoryPgPool implements StonV1SqlPool {
           return { rows: [], rowCount: null };
         }
         if (sql.startsWith("SELECT pg_advisory_xact_lock")) return { rows: [], rowCount: 1 };
+        if (sql.startsWith("SELECT state FROM stonfi_v1_state_history") && sql.includes("masterchain_seqno = $2")) {
+          const item = this.rows.find((row) => row.poolAddress === values[0] && row.masterchainAnchor.seqno === Number(values[1]));
+          return { rows: item ? [{ state: item }] as unknown as T[] : [], rowCount: item ? 1 : 0 };
+        }
         if (sql.startsWith("SELECT state FROM stonfi_v1_state_history") && sql.includes("ORDER BY masterchain_seqno ASC")) {
           const rows = this.rows.filter((item) => item.poolAddress === values[0]).sort((a, b) => a.masterchainAnchor.seqno - b.masterchainAnchor.seqno);
           return { rows: rows.map((item) => ({ state: item })) as unknown as T[], rowCount: rows.length };
@@ -126,4 +130,26 @@ test("rejects duplicate seqno, foreign pool, and writes after close", async () =
   assert.equal(pool.rows.length, 1);
   await repository.close();
   await assert.rejects(repository.append(state(101, 1, "b")), /closing or closed/);
+});
+
+
+test("treats an exact retry as idempotent and rejects a conflicting payload at the same seqno", async () => {
+  const pool = new MemoryPgPool();
+  const repository = new PostgresStonV1StateRepository(pool, { poolAddress: "pool-address" });
+  const first = state(100, 0, "a");
+  await repository.append(first);
+  await repository.append(structuredClone(first));
+  assert.equal(pool.rows.length, 1);
+  assert.equal(pool.head, 100);
+
+  const conflict = structuredClone(first);
+  conflict.reserve0Raw = "1001";
+  conflict.token0WalletAudit.balanceRaw = "1001";
+  conflict.token0BalanceReconciliation.reserveRaw = "1001";
+  conflict.token0BalanceReconciliation.expectedWalletBalanceRaw = "1001";
+  conflict.token0BalanceReconciliation.observedWalletBalanceRaw = "1001";
+  await assert.rejects(repository.append(conflict), /conflicting STON.fi V1 observation/);
+  assert.equal(pool.rows.length, 1);
+  assert.equal(pool.head, 100);
+  await repository.close();
 });
