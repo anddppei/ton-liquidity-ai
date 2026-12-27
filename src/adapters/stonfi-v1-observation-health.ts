@@ -8,6 +8,30 @@ export type StonV1ObservationHealthStatus =
   | "stale"
   | "invalid_data";
 
+function strictObservationTime(value: string): number | undefined {
+  const match = /^(\\d{4})-(\\d{2})-(\\d{2})T(\\d{2}):(\\d{2}):(\\d{2})(?:\\.(\\d{1,9}))?(Z|([+-])(\\d{2}):(\\d{2}))$/.exec(value);
+  if (!match) return undefined;
+  const [, yearText, monthText, dayText, hourText, minuteText, secondText, fraction, , , offsetHourText, offsetMinuteText] = match;
+  const year = Number(yearText);
+  const month = Number(monthText);
+  const day = Number(dayText);
+  const hour = Number(hourText);
+  const minute = Number(minuteText);
+  const second = Number(secondText);
+  const offsetHour = Number(offsetHourText ?? 0);
+  const offsetMinute = Number(offsetMinuteText ?? 0);
+  if (month < 1 || month > 12 || hour > 23 || minute > 59 || second > 59
+    || offsetHour > 23 || offsetMinute > 59) return undefined;
+  const calendar = new Date(0);
+  calendar.setUTCFullYear(year, month - 1, day);
+  calendar.setUTCHours(hour, minute, second, Number((fraction ?? "").slice(0, 3).padEnd(3, "0")));
+  if (calendar.getUTCFullYear() !== year || calendar.getUTCMonth() !== month - 1
+    || calendar.getUTCDate() !== day || calendar.getUTCHours() !== hour
+    || calendar.getUTCMinutes() !== minute || calendar.getUTCSeconds() !== second) return undefined;
+  const timestamp = Date.parse(value);
+  return Number.isFinite(timestamp) ? timestamp : undefined;
+}
+
 export interface StonV1ObservationHealth {
   status: StonV1ObservationHealthStatus;
   historySize: number;
@@ -61,13 +85,18 @@ export async function assessStonV1ObservationHealth(input: {
   let skippedMasterchainBlocks = 0;
   let previous: StonV1VerifiedPoolState | undefined;
   for (const state of states) {
-    const observedAtMs = Date.parse(state.observedAt);
-    if (!Number.isFinite(observedAtMs)
+    const observedAtMs = strictObservationTime(state.observedAt);
+    if (observedAtMs === undefined
       || !Number.isSafeInteger(state.masterchainAnchor?.seqno)
       || state.masterchainAnchor.seqno < 0
+      || !state.poolAddress
+      || !state.source.startsWith("https://")
       || (previous !== undefined && (
         state.poolAddress !== previous.poolAddress
-        || observedAtMs <= Date.parse(previous.observedAt)
+        || state.dex !== previous.dex
+        || state.version !== previous.version
+        || state.source !== previous.source
+        || observedAtMs <= (strictObservationTime(previous.observedAt) ?? Number.POSITIVE_INFINITY)
         || state.masterchainAnchor.seqno <= previous.masterchainAnchor.seqno
       ))) {
       return {
@@ -91,7 +120,7 @@ export async function assessStonV1ObservationHealth(input: {
   }
 
   const latest = states[states.length - 1]!;
-  const latestTime = Date.parse(latest.observedAt);
+  const latestTime = strictObservationTime(latest.observedAt)!;
   const ageMs = input.nowMs - latestTime;
   if (ageMs < 0) {
     return {
