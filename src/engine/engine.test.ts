@@ -1,22 +1,35 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import type { PoolSnapshot } from "../domain/types.js";
-import { estimateNetYield } from "./yield.js";
+import { estimateNetYield, constantProductIlPercent } from "./yield.js";
 import { assessPool } from "./decision.js";
 import { paperPnl, markToMarket } from "../paper/ledger.js";
 
 const freshPool: PoolSnapshot = {
   poolId: "test-pool", dex: "stonfi", token0: "TON", token1: "USDT",
   tvlUsd: 100_000, volume24hUsd: 50_000, feeRate: 0.003,
-  rewardApr: 2, volatility30d: 10, observedAt: new Date().toISOString(), source: "unit-test",
+  rewardApr: 2, volatility30d: 10, observedAt: new Date().toISOString(), source: "https://unit.test/pool",
 };
 
 test("fee APR uses volume * fee * 365 / TVL", () => {
   const result = estimateNetYield(freshPool);
   assert.equal(Number(result.feeAprEstimate.toFixed(4)), 54.75);
+  assert.equal(Number(result.aprBeforeIlEstimate.toFixed(4)), 56.75);
 });
 test("invalid TVL is rejected", () => {
   assert.throws(() => estimateNetYield({ ...freshPool, tvlUsd: 0 }), /TVL/);
+});
+test("invalid reward APR is rejected rather than silently treated as zero", () => {
+  assert.throws(() => estimateNetYield({ ...freshPool, rewardApr: -4 }), /rewardApr/);
+});
+test("constant-product IL is zero at unchanged relative price", () => {
+  assert.equal(constantProductIlPercent(1), 0);
+});
+test("constant-product IL is symmetric for reciprocal price ratios", () => {
+  assert.equal(Number(constantProductIlPercent(4).toFixed(6)), Number(constantProductIlPercent(0.25).toFixed(6)));
+});
+test("constant-product IL rejects invalid relative price ratios", () => {
+  assert.throws(() => constantProductIlPercent(0), /relativePriceRatio/);
 });
 test("decision never enters on stale data", () => {
   const result = assessPool({ ...freshPool, observedAt: new Date(Date.now() - 60 * 60_000).toISOString() });
@@ -26,6 +39,13 @@ test("decision never enters when 30d volatility is missing", () => {
   const { volatility30d: _removed, ...withoutVolatility } = freshPool;
   const result = assessPool(withoutVolatility);
   assert.equal(result.signal, "NO_ACTION");
+});
+test("decision never labels APR as net before IL model exists", () => {
+  const result = assessPool(freshPool);
+  assert.equal(result.netAprEstimate, null);
+  assert.equal(result.ilEstimateStatus, "unavailable");
+  assert.equal(result.signal, "NO_ACTION");
+  assert.ok(result.aprBeforeIlEstimate > 0);
 });
 test("paper PnL includes fees/rewards and exit costs", () => {
   const p = markToMarket({
