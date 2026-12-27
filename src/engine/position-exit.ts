@@ -1,4 +1,5 @@
 import type { ConstantProductExitQuote } from "./exit-quote.js";
+import type { LpRedemptionAssessment } from "../adapters/lp-redemption.js";
 
 export interface PositionExitLeg {
   /** Token identifier used by the verified redemption adapter. */
@@ -134,4 +135,51 @@ export function assessConstantProductPositionExit(
     netReturnFraction: netPnlUsd / input.initialCostBasisUsd,
     reasons: [],
   };
+}
+
+/**
+ * End-to-end research assessment from a structurally accepted DEX redemption
+ * observation plus two independent swap quotes. A blocked redemption prevents
+ * quote aggregation; this still does not authenticate the provider or execute
+ * an on-chain redemption.
+ */
+export function assessPositionExitFromRedemption(
+  redemption: LpRedemptionAssessment,
+  settlementAsset: string,
+  token0Quote: ConstantProductExitQuote,
+  token1Quote: ConstantProductExitQuote,
+  initialCostBasisUsd: number,
+): ConstantProductPositionExitAssessment {
+  if (!settlementAsset.trim()) throw new RangeError("settlementAsset must not be empty");
+  if (redemption.status !== "ready") {
+    return {
+      status: "blocked",
+      settlementAsset,
+      grossProceedsUsd: null,
+      slippageCostUsd: null,
+      gasCostUsd: null,
+      totalExitCostUsd: null,
+      netProceedsUsd: null,
+      netPnlUsd: null,
+      netReturnFraction: null,
+      reasons: redemption.reasons.length > 0
+        ? redemption.reasons.map((reason) => `LP redemption: ${reason}`)
+        : ["LP redemption observation is blocked"],
+    };
+  }
+  return assessConstantProductPositionExit({
+    token0: {
+      token: redemption.token0,
+      settlementAsset,
+      redeemedAmount: redemption.redeemedToken0Amount,
+      quote: token0Quote,
+    },
+    token1: {
+      token: redemption.token1,
+      settlementAsset,
+      redeemedAmount: redemption.redeemedToken1Amount,
+      quote: token1Quote,
+    },
+    initialCostBasisUsd,
+  });
 }
