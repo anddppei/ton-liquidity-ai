@@ -5,6 +5,7 @@
 - Fee and reward APR screening explicitly labelled as pre-IL APR.
 - Exact 50/50 constant-product IL scenario formula from relative price ratio, with unit tests.
 - Historical constant-product scenario backtester comparing LP value against HODL, with interval fee accrual, realized rewards, gas/other costs, exit costs, and input validation.
+- Generic expanding-window walk-forward fold builder with strictly chronological train/test separation, configurable test step and fold cap, and timestamp/order validation. It is a validation primitive, not a trained or optimized strategy.
 - Entry gate unconditionally blocks ENTER signals until position-specific IL, gas, slippage, and exit-cost models are validated.
 - Explicit pool-curve classification (constant product, stable swap, weighted variants, concentrated, unknown); risk scoring for stale/future data, TVL, volume, volatility, and unverified curve/source.
 - Constant-product strategy gate rejects stable-swap, weighted, concentrated, and unknown curves.
