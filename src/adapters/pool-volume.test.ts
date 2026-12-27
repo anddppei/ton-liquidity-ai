@@ -1,0 +1,50 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { assessPoolVolumeConsensus, estimateFeeAprFromVolume } from "./pool-volume.js";
+
+const nowMs = Date.parse("2026-12-27T13:00:00Z");
+const policy = {
+  expectedPoolId: "pool-1", expectedDex: "stonfi" as const,
+  trustedSourceIds: ["a", "b", "c", "d"], nowMs,
+  maxObservationAgeMs: 120_000, maxDeviationFraction: 0.03,
+};
+const observations = [
+  { poolId: "pool-1", dex: "stonfi" as const, sourceId: "a", providerGroup: "group-a", volumeUsd: 100_000, windowStart: "2026-12-26T12:59:00Z", windowEnd: "2026-12-27T12:59:00Z", observedAt: "2026-12-27T12:59:30Z", source: "https://a.example/volume" },
+  { poolId: "pool-1", dex: "stonfi" as const, sourceId: "b", providerGroup: "group-b", volumeUsd: 101_000, windowStart: "2026-12-26T12:59:00Z", windowEnd: "2026-12-27T12:59:00Z", observedAt: "2026-12-27T12:59:35Z", source: "https://b.example/volume" },
+  { poolId: "pool-1", dex: "stonfi" as const, sourceId: "c", providerGroup: "group-c", volumeUsd: 99_000, windowStart: "2026-12-26T12:59:00Z", windowEnd: "2026-12-27T12:59:00Z", observedAt: "2026-12-27T12:59:40Z", source: "https://c.example/volume" },
+];
+
+test("accepts independent sources for the same fresh 24h window and returns median", () => {
+  const result = assessPoolVolumeConsensus(observations, policy);
+  assert.equal(result.volume24hUsd, 100_000);
+  assert.equal(result.sourceCount, 3);
+  assert.equal(result.status, "ready");
+});
+
+test("rejects insufficient, untrusted, duplicate or wrong-pool observations", () => {
+  assert.throws(() => assessPoolVolumeConsensus(observations.slice(0, 2), policy), /at least 3/);
+  assert.throws(() => assessPoolVolumeConsensus(observations.map((x, i) => i === 0 ? { ...x, sourceId: "unknown" } : x), policy), /not trusted/);
+  assert.throws(() => assessPoolVolumeConsensus(observations.map((x, i) => i === 0 ? { ...x, poolId: "other" } : x), policy), /pool identity/);
+  assert.throws(() => assessPoolVolumeConsensus(observations.map((x, i) => i === 2 ? { ...x, providerGroup: "group-a" } : x), policy), /distinct source IDs/);
+});
+
+test("rejects stale, mismatched and malformed 24h windows", () => {
+  assert.throws(() => assessPoolVolumeConsensus(observations.map((x, i) => i === 0 ? { ...x, observedAt: "2026-12-27T11:00:00Z" } : x), policy), /stale/);
+  assert.throws(() => assessPoolVolumeConsensus(observations.map((x, i) => i === 0 ? { ...x, windowStart: "2026-12-26T10:00:00Z" } : x), policy), /same 24-hour window/);
+  assert.throws(() => assessPoolVolumeConsensus(observations.map((x, i) => i === 0 ? { ...x, windowEnd: "2026-12-27T11:00:00Z" } : x), policy), /24-hour window/);
+  assert.throws(() => assessPoolVolumeConsensus(observations.map((x, i) => i === 0 ? { ...x, volumeUsd: 500_000 } : x), policy), /disagree/);
+});
+
+test("calculates fee APR only when TVL and 24h volume are aligned", () => {
+  const volume = assessPoolVolumeConsensus(observations, policy);
+  const result = estimateFeeAprFromVolume({
+    poolId: "pool-1", volume, tvlUsd: 1_000_000, lpFeeRate: 0.002,
+    valuationObservedAt: "2026-12-27T12:59:00Z", maxTimestampSkewMs: 60_000,
+  });
+  assert.equal(result.annualizedFeeRevenueUsd, 73_000);
+  assert.equal(result.feeAprPercent, 7.3);
+  assert.throws(() => estimateFeeAprFromVolume({
+    poolId: "pool-1", volume, tvlUsd: 1_000_000, lpFeeRate: 0.002,
+    valuationObservedAt: "2026-12-27T12:00:00Z", maxTimestampSkewMs: 60_000,
+  }), /not time-aligned/);
+});
