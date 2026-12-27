@@ -226,6 +226,29 @@ test("TON Center provider reads pinned STON.fi V1 reserves and separates LP fee 
 });
 
 
+test("TON Center provider rejects non-JSON media types before parsing the body", async () => {
+  const fetchImpl: typeof fetch = async () => new Response("<html>not json</html>", {
+    headers: { "content-type": "text/html; charset=utf-8" },
+  });
+  const provider = createTonCenterStonV1ReadProvider({ fetchImpl });
+  await assert.rejects(
+    provider.getMasterchainAnchor(),
+    /content-type must be application\/json or application\/\*\+json/,
+  );
+});
+
+test("TON Center provider accepts JSON media types with parameters", async () => {
+  const body = JSON.stringify({
+    ok: true,
+    result: { last: { seqno: 123456, root_hash: rootHash } },
+  });
+  const fetchImpl: typeof fetch = async () => new Response(body, {
+    headers: { "content-type": "application/json; charset=utf-8" },
+  });
+  const provider = createTonCenterStonV1ReadProvider({ fetchImpl });
+  assert.equal((await provider.getMasterchainAnchor()).seqno, 123456);
+});
+
 test("TON Center provider rejects declared response bodies above the configured limit", async () => {
   const fetchImpl: typeof fetch = async () => new Response(JSON.stringify({
     ok: true,
