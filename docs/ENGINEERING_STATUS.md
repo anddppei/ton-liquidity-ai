@@ -1,6 +1,8 @@
 # Engineering status
 
 ## Implemented
+
+- STON.fi V1 sequential state consistency validator: requires both snapshots to be wallet-reconciled and binds them to the same pool, HTTPS provider endpoint, token masters/order, and wallet identities; rejects duplicate/regressing seqnos, conflicting roots at a shared seqno, and non-monotonic observation timestamps. Reports reserve deltas and seqno gaps; it is not cryptographic reorg/proof verification and does not create a live ingestion loop.
 - Typed normalized pool snapshot model and strict numeric/source validation at ingestion.
 - Fee and reward APR screening explicitly labelled as pre-IL APR.
 - Exact 50/50 constant-product IL scenario formula from relative price ratio, with unit tests.
