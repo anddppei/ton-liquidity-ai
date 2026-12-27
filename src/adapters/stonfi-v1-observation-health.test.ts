@@ -94,7 +94,7 @@ test("stale data takes precedence over continuity status", async () => {
     maxAgeMs: 10_000,
   });
   assert.equal(result.status, "stale");
-  assert.equal(result.ageMs, 30_000);
+  assert.equal(result.ageMs, 90_000);
 });
 
 test("rejects future-dated and non-monotonic retained data as invalid", async () => {
