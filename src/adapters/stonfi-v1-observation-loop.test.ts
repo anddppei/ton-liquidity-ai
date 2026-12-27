@@ -69,6 +69,8 @@ test("reads, verifies, and persists one STON.fi V1 observation", async () => {
   if (!result.accepted) return;
   assert.equal(result.masterchainSeqno, 42);
   assert.equal(result.observedAt, "2026-12-27T13:00:00.000Z");
+  assert.equal(result.sequenceGap, false);
+  assert.equal(result.skippedMasterchainBlocks, 0);
   assert.ok(appendedState);
 });
 
@@ -160,4 +162,49 @@ test("repository latest-read failures fail closed before append", async () => {
     reason: "journal read failed",
   });
   assert.equal(appendCalls, 0);
+});
+
+
+test("refuses to append when the repository is already bound to another pool", async () => {
+  let appendCalls = 0;
+  const result = await observeStonV1PoolOnce({
+    ...input,
+    provider: provider(),
+    repository: repository({
+      latest: async () => ({ poolAddress: "another-pool" } as never),
+      append: async () => { appendCalls += 1; return undefined; },
+    }),
+  });
+  assert.deepEqual(result, {
+    accepted: false,
+    stage: "persist",
+    reason: "STON.fi V1 repository contains a different pool; refusing cross-pool append",
+  });
+  assert.equal(appendCalls, 0);
+});
+
+test("surfaces skipped masterchain blocks without hiding the accepted transition", async () => {
+  const result = await observeStonV1PoolOnce({
+    ...input,
+    provider: provider(),
+    repository: repository({
+      append: async () => ({
+        status: "accepted",
+        poolAddress: "pool",
+        source: "https://toncenter.com/api/v2",
+        previousSeqno: 39,
+        currentSeqno: 42,
+        seqnoDelta: 3,
+        elapsedMs: 1000,
+        reserve0DeltaRaw: "0",
+        reserve1DeltaRaw: "0",
+        token0Master: "master-0",
+        token1Master: "master-1",
+      }),
+    }),
+  });
+  assert.equal(result.accepted, true);
+  if (!result.accepted) return;
+  assert.equal(result.sequenceGap, true);
+  assert.equal(result.skippedMasterchainBlocks, 2);
 });
