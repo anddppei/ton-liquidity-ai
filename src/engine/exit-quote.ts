@@ -1,5 +1,10 @@
 export interface ConstantProductExitQuoteInput {
   /** Exact token amount expected to be swapped after the LP position is redeemed. */
+  /** Explicit route identity; these values must match the position leg. */
+  dex: string;
+  poolId: string;
+  tokenIn: string;
+  tokenOut: string;
   amountIn: number;
   reserveIn: number;
   reserveOut: number;
@@ -23,6 +28,11 @@ export interface ConstantProductExitQuotePolicy {
 }
 
 export interface ConstantProductExitQuote {
+  /** Exact route identity retained for downstream provenance checks. */
+  dex: string;
+  poolId: string;
+  tokenIn: string;
+  tokenOut: string;
   /** Exact normalized input amount used to produce this quote. */
   amountIn: number;
   /** Reserve and fee inputs retained so downstream aggregation can revalidate arithmetic. */
@@ -87,7 +97,7 @@ export function quoteConstantProductExit(
   policy: ConstantProductExitQuotePolicy,
   gasCostUsd: number,
 ): ConstantProductExitQuote {
-  positive("amountIn", input.amountIn);
+  for (const [name, value] of Object.entries({ dex: input.dex, poolId: input.poolId, tokenIn: input.tokenIn, tokenOut: input.tokenOut })) {\n    if (typeof value !== "string" || !value.trim()) throw new RangeError(name + " must not be empty");\n  }\n  if (input.tokenIn === input.tokenOut) throw new RangeError("tokenIn and tokenOut must be distinct");\n  positive("amountIn", input.amountIn);
   positive("reserveIn", input.reserveIn);
   positive("reserveOut", input.reserveOut);
   if (!Number.isFinite(input.feeRate) || input.feeRate < 0 || input.feeRate > 0.1) {
