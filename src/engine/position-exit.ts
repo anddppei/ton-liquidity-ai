@@ -48,6 +48,7 @@ function validateLeg(name: string, leg: PositionExitLeg): void {
   if (!Number.isFinite(leg.quote.amountIn) || leg.quote.amountIn !== leg.redeemedAmount) {
     throw new RangeError(`${name} quote amountIn must exactly match the redeemed amount`);
   }
+  if (leg.quote.amountOut <= 0) throw new RangeError(`${name}.quote.amountOut must be greater than zero`);
   for (const [field, value] of Object.entries({
     amountOut: leg.quote.amountOut,
     grossProceedsUsd: leg.quote.grossProceedsUsd,
@@ -56,6 +57,13 @@ function validateLeg(name: string, leg: PositionExitLeg): void {
     estimatedExitCostUsd: leg.quote.estimatedExitCostUsd,
     netProceedsUsd: leg.quote.netProceedsUsd,
   })) nonNegative(`${name}.quote.${field}`, value);
+  const expectedExitCost = leg.quote.slippageCostUsd + leg.quote.gasCostUsd;
+  const expectedNet = leg.quote.grossProceedsUsd - expectedExitCost;
+  const tolerance = 1e-9 * Math.max(1, Math.abs(expectedNet), Math.abs(leg.quote.netProceedsUsd));
+  if (Math.abs(leg.quote.estimatedExitCostUsd - expectedExitCost) > tolerance
+    || Math.abs(leg.quote.netProceedsUsd - expectedNet) > tolerance) {
+    throw new RangeError(`${name} quote proceeds and exit costs are inconsistent`);
+  }
 }
 
 /**
