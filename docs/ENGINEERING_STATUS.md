@@ -237,3 +237,6 @@ Exit quotes now expose a deterministic reference transition for the generic fee-
 
 Made the asynchronous `StonV1StateRepository` consistency contract explicit in its public interface and adapter documentation. Implementations must validate the initial snapshot and every forward transition, keep rejected writes invisible, make successful writes durable before exposing them, serialize concurrent appends in invocation order, return defensive copies, and provide bounded chronological history (oldest retained entry first). `close()` must be idempotent, drain accepted writes, and reject new writes. The file journal currently satisfies these semantics for one process and one writer; a future PostgreSQL implementation must enforce them with a per-pool transaction/lock and atomic history-plus-head commit. The interface change does not add a database driver or prove database behavior.
 
+
+
+Follow-up hardening: the one-shot observation flow checks the repository's current pool identity before append, rejects accidental cross-pool wiring, and explicitly reports masterchain seqno gaps (`sequenceGap`, `skippedMasterchainBlocks`) on accepted transitions. The repository append remains the atomic authority for concurrent ordering; the preflight check alone is not a concurrency lock. A seqno gap is reported, not silently treated as continuous coverage.
