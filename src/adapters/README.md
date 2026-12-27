@@ -107,3 +107,10 @@ This is a fail-closed data-quality gate, not proof that providers are truly inde
 `stonfi-v1-valuation.ts` combines only a `StonV1VerifiedPoolState`, assessed metadata for both exact token masters, and independent USD price consensus for both tokens. It preserves token order, checks all observation timestamps against a configurable skew, converts reserve atomic units using verified decimals, and computes reserve TVL from the two USD marks. Protocol-fee balances are not added to AMM reserves/LP TVL.
 
 The output is a valuation result, not a complete `PoolSnapshot`: it intentionally has no volume, reward APR, or signal. It uses JavaScript number arithmetic only at the final USD valuation boundary; exact token quantities remain available as decimal strings. Reject non-finite/underflowing amounts. Do not feed this into APR screening until a separately validated, time-aligned 24h volume source exists.
+
+
+## Independent 24-hour pool volume and fee APR screening
+
+`pool-volume.ts` requires trusted, distinct source IDs and provider groups for the exact DEX/pool, positive or zero finite USD volume, fresh observation timestamps, matching 24-hour windows, and bounded source disagreement. It returns a median volume consensus only when all checks pass.
+
+`estimateFeeAprFromVolume` annualizes the validated trailing 24-hour volume using the LP fee share only, then divides annualized fee revenue by a time-aligned verified reserve TVL. This is a screening metric assuming constant volume and fee share; it excludes IL, rewards, compounding, gas, slippage and exit costs. It is not net APR, a forecast, or a trading signal. Provider independence remains an operator trust-registry responsibility.
