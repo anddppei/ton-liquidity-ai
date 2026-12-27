@@ -22,7 +22,7 @@ function cloneSnapshot(snapshot: PoolSnapshot): PoolSnapshot {
 
 /**
  * Bounded process-local history for research; it is not durable storage.
- * accept() is synchronous and atomic within this process. A persistent adapter
+ * accept() is asynchronous at the interface boundary; this in-memory implementation mutates synchronously before resolving. A persistent adapter
  * must implement the same contract inside a database transaction.
  */
 export class InMemorySnapshotStore implements SnapshotStore {
