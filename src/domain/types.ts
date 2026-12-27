@@ -1,9 +1,11 @@
 export type DexId = "stonfi" | "dedust" | "tonco" | "unknown";
 export type SignalAction = "ENTER" | "HOLD" | "EXIT" | "NO_ACTION";
+export type PoolCurve = "constant_product" | "stable_swap" | "weighted_stable_swap" | "weighted_constant_product" | "concentrated" | "unknown";
 
 export interface PoolSnapshot {
   poolId: string;
   dex: DexId;
+  poolCurve: PoolCurve;
   token0: string;
   token1: string;
   tvlUsd: number;
@@ -18,6 +20,7 @@ export interface PoolSnapshot {
 
 export interface PoolAssessment {
   poolId: string;
+  poolCurve: PoolCurve;
   /** Annualized fee + reward screening APR before IL and position-specific exit costs. */
   aprBeforeIlEstimate: number;
   /** Null until a validated position-specific IL model and exit-cost estimate exist. */
