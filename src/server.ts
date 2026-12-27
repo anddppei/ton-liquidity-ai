@@ -34,40 +34,7 @@ async function readJson(req: IncomingMessage): Promise<unknown> {
   }
   return JSON.parse(Buffer.concat(chunks).toString("utf8"));
 }
-function isNonEmptyString(value: unknown, maxLength = 256): value is string {
-  return typeof value === "string" && value.trim().length > 0 && value.length <= maxLength;
-}
-function isFiniteNonNegative(value: unknown): value is number {
-  return typeof value === "number" && Number.isFinite(value) && value >= 0;
-}
-function isIsoTimestamp(value: string): boolean {
-  return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/.test(value)
-    && Number.isFinite(Date.parse(value));
-}
-function isHttpsUrl(value: string): boolean {
-  try {
-    const url = new URL(value);
-    return url.protocol === "https:" && url.hostname.length > 0;
-  } catch {
-    return false;
-  }
-}
-function isSnapshot(v: unknown): v is PoolSnapshot {
-  if (!v || typeof v !== "object" || Array.isArray(v)) return false;
-  const p = v as Record<string, unknown>;
-  if (!isNonEmptyString(p.poolId) || !isNonEmptyString(p.token0) || !isNonEmptyString(p.token1)) return false;
-  if (p.token0 === p.token1) return false;
-  if (!["constant_product", "stable_swap", "weighted_stable_swap", "weighted_constant_product", "concentrated", "unknown"].includes(String(p.poolCurve))) return false;
-  if (!isFiniteNonNegative(p.tvlUsd) || p.tvlUsd === 0 || !isFiniteNonNegative(p.volume24hUsd)) return false;
-  if (typeof p.feeRate !== "number" || !Number.isFinite(p.feeRate) || p.feeRate < 0 || p.feeRate > 0.1) return false;
-  if (p.rewardApr !== undefined && !isFiniteNonNegative(p.rewardApr)) return false;
-  if (p.aprReported !== undefined && !isFiniteNonNegative(p.aprReported)) return false;
-  if (p.volatility30d !== undefined && !isFiniteNonNegative(p.volatility30d)) return false;
-  if (!isNonEmptyString(p.observedAt, 64) || !isIsoTimestamp(p.observedAt)) return false;
-  if (Date.parse(p.observedAt) > Date.now() + 60_000) return false;
-  if (!isNonEmptyString(p.source, 512) || !isHttpsUrl(p.source)) return false;
-  return ["stonfi", "dedust", "tonco", "unknown"].includes(String(p.dex));
-}
+import { isSnapshot } from "./server/validation.js";
 const server = createServer(async (req, res) => {
   try {
     const origin = req.headers.origin;
