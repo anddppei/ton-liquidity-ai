@@ -91,7 +91,7 @@ function validateBlockContext(value: LpRedemptionBlockContext): void {
   for (const block of value.executionBlocks) {
     if (typeof block.method !== "string" || block.method.trim().length === 0
       || !Number.isSafeInteger(block.workchain)
-      || typeof block.shard !== "string" || !/^-?\\d+$/.test(block.shard)
+      || typeof block.shard !== "string" || !/^-?\d+$/.test(block.shard)
       || !Number.isSafeInteger(block.seqno) || block.seqno < 0
       || !/^[0-9a-f]{64}$/.test(block.rootHash)
       || !/^[0-9a-f]{64}$/.test(block.fileHash)) {
