@@ -38,11 +38,12 @@ export async function fetchStonPools(fetcher: typeof fetch = fetch): Promise<Sto
 export function normalizeStonPool(
   raw: StonPoolRecord,
   feeRateResolver: (rawLpFee: string) => number | null,
-  observedAt = new Date().toISOString(),
+  observedAt: string,
 ): PoolSnapshot {
   const tvlUsd = Number(raw.lp_total_supply_usd);
   const volume24hUsd = Number(raw.volume_24h_usd);
   const feeRate = feeRateResolver(raw.lp_fee);
+  if (!Number.isFinite(Date.parse(observedAt))) throw new Error("A verified provider observation timestamp is required");
   if (!Number.isFinite(tvlUsd) || tvlUsd <= 0) throw new Error("STON.fi pool has no valid USD TVL");
   if (!Number.isFinite(volume24hUsd) || volume24hUsd < 0) throw new Error("STON.fi pool has no valid 24h USD volume");
   if (feeRate === null || !Number.isFinite(feeRate) || feeRate < 0 || feeRate > 0.1) {
