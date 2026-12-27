@@ -130,3 +130,11 @@ The concrete read-only TON Center provider now enforces a configurable response-
 
 ### TON Center TVM integer bounds
 The read-only provider bounds numeric stack parsing before `BigInt` conversion. It accepts non-negative values below `2^256` (the positive range of the signed 257-bit TVM integer representation) and rejects oversized decimal text or values outside that range. Regression tests cover the maximum accepted value, an overlong representation, and the first out-of-range value. This is parser hardening only, not proof verification or market-data validation.
+
+
+### STON.fi V1 reserve and Jetton Wallet balance reconciliation
+
+Added exact token-accounting reconciliation to `readVerifiedStonV1PoolState`. For each token, the observed Jetton Wallet balance must equal the pool's AMM reserve plus its separately tracked collected protocol fees. The invariant is grounded in the upstream STON.fi V1 contract implementation: swaps adjust reserves and collected-fee counters separately, while fee collection transfers the accumulated amount and resets the counter ([router-calls.func](https://github.com/ston-fi/dex-core/blob/6ab5b1cb3ddb6a37a070f980bae84acbb0197814/contracts/pool/router-calls.func), [pool.func](https://github.com/ston-fi/dex-core/blob/6ab5b1cb3ddb6a37a070f980bae84acbb0197814/contracts/pool.func)); the getter exposes reserves and collected protocol fees as separate fields ([official V1 pool reference](https://docs.ston.fi/developer-section/dex/smart-contracts/v1/pool)).
+
+The comparison uses `BigInt` exact arithmetic and rejects both wallet deficits and unexplained excess balances. Tests cover exact reconciliation, excess, deficit, and rejection of an otherwise identity-valid pool with inconsistent accounting. This invariant is specifically audited for STON.fi V1 and must not be generalized to V2 or other DEXs. It remains provider-reported state validation, not cryptographic proof verification; no live trading or ENTER authorization is added.
+
