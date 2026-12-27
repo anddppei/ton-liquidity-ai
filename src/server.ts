@@ -7,6 +7,7 @@ import { isSnapshot } from "./server/validation.js";
 import { acceptSnapshot, InMemorySnapshotStore } from "./server/snapshot-store.js";
 import { summarizeSnapshotFreshness } from "./server/freshness.js";
 import { readJsonBody, RequestBodyError } from "./server/request-body.js";
+import { assessServerReadiness } from "./server/readiness.js";
 
 const port = Number(process.env.PORT ?? 8787);
 if (!Number.isInteger(port) || port < 1 || port > 65_535) throw new Error("PORT must be an integer between 1 and 65535");
@@ -25,7 +26,7 @@ const allowedOrigins = (process.env.CORS_ORIGIN ?? "").split(",").map((origin) =
 // This server currently uses process-local stores. Never report it as durably
 // ready: restarts discard snapshots and paper-ledger state.
 const persistence = Object.freeze({ kind: "process_memory", durable: false, restartSafe: false });
-const readiness = process.env.NODE_ENV === "production" ? "degraded" : "ready";
+const readiness = assessServerReadiness(process.env.NODE_ENV, persistence);
 
 function send(res: ServerResponse, status: number, data: unknown): void {
   res.writeHead(status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
@@ -50,11 +51,11 @@ const server = createServer(async (req, res) => {
     if (req.method === "GET" && url.pathname === "/health") {
       return send(res, 200, {
         ok: true, mode: "paper", executionEnabled: false,
-        readiness, persistence, timestamp: new Date().toISOString(),
+        readiness: readiness.status, ready: readiness.ready, persistence, timestamp: new Date().toISOString(),
       });
     }
     if (req.method === "GET" && url.pathname === "/ready") {
-      const ready = readiness === "ready";
+      const ready = readiness.ready;
       return send(res, ready ? 200 : 503, {
         ready, mode: "paper", executionEnabled: false, persistence,
         reason: ready ? undefined : "Production readiness requires durable database-backed snapshot and paper-ledger storage",
