@@ -54,7 +54,7 @@ function nonEmpty(name: string, value: string): void {
 }
 
 function atomic(name: string, value: string): bigint {
-  if (!/^(0|[1-9]\\d*)$/.test(value)) {
+  if (!/^(0|[1-9]\d*)$/.test(value)) {
     throw new RangeError(`${name} must be a non-negative integer string`);
   }
   return BigInt(value);
