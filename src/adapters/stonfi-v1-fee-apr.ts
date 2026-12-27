@@ -3,10 +3,49 @@ import { estimateFeeAprFromVolume } from "./pool-volume.js";
 import type { StonV1VerifiedPoolState } from "./stonfi-v1-pool-state.js";
 import type { StonV1PoolUsdValuation } from "./stonfi-v1-valuation.js";
 
+function positiveDecimal(value: string, label: string): number {
+  if (typeof value !== "string" || !/^(?:0|[1-9]\\d*)(?:\\.\\d+)?$/.test(value)) {
+    throw new RangeError(`${label} must be a canonical decimal string`);
+  }
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed) || parsed <= 0) throw new RangeError(`${label} must be finite and positive`);
+  return parsed;
+}
+
+function verifyWalletAccounting(
+  pool: StonV1VerifiedPoolState,
+  side: "token0" | "token1",
+): void {
+  const audit = side === "token0" ? pool.token0WalletAudit : pool.token1WalletAudit;
+  const reconciliation = side === "token0"
+    ? pool.token0BalanceReconciliation : pool.token1BalanceReconciliation;
+  const walletAddress = side === "token0" ? pool.token0WalletAddress : pool.token1WalletAddress;
+  const reserveRaw = side === "token0" ? pool.reserve0Raw : pool.reserve1Raw;
+  const collectedRaw = side === "token0"
+    ? pool.collectedProtocolFee0Raw : pool.collectedProtocolFee1Raw;
+  if (audit.walletAddress !== walletAddress || audit.ownerAddress !== pool.poolAddress
+    || audit.balanceRaw !== reconciliation.observedWalletBalanceRaw
+    || reconciliation.reserveRaw !== reserveRaw
+    || reconciliation.collectedProtocolFeeRaw !== collectedRaw) {
+    throw new Error(`${side} wallet audit and reserve reconciliation are inconsistent`);
+  }
+  if (!/^(0|[1-9]\\d*)$/.test(reserveRaw)
+    || !/^(0|[1-9]\\d*)$/.test(collectedRaw)
+    || !/^(0|[1-9]\\d*)$/.test(audit.balanceRaw)) {
+    throw new RangeError(`${side} wallet accounting must use atomic integer strings`);
+  }
+  if (BigInt(reserveRaw) + BigInt(collectedRaw) !== BigInt(audit.balanceRaw)
+    || reconciliation.expectedWalletBalanceRaw !== (BigInt(reserveRaw) + BigInt(collectedRaw)).toString()) {
+    throw new Error(`${side} wallet balance does not reconcile to reserve plus collected protocol fees`);
+  }
+}
+
 /**
- * Joins only a reconciled STON.fi V1 state, its own reserve valuation and
- * matching 24h volume consensus. Pool IDs remain caller-defined; the helper
- * never assumes a provider's pool ID is the on-chain address.
+ * Joins only a reconciled STON.fi V1 state, its own internally consistent
+ * reserve valuation and matching 24h volume consensus. Pool IDs remain
+ * caller-defined; this helper never equates them with an on-chain address.
+ * Runtime consistency checks protect this integration boundary from stale,
+ * hand-assembled or accidentally mutated typed objects.
  */
 export function estimateStonV1FeeApr(input: {
   poolId: string;
@@ -16,23 +55,56 @@ export function estimateStonV1FeeApr(input: {
   maxTimestampSkewMs: number;
 }): FeeAprScreening {
   const { pool, valuation, volume } = input;
-  if (!input.poolId.trim()) throw new RangeError("poolId must not be empty");
+  if (typeof input.poolId !== "string" || !input.poolId.trim()) {
+    throw new RangeError("poolId must not be empty");
+  }
   if (pool.dex !== "stonfi" || pool.version !== "v1"
     || pool.token0BalanceReconciliation.status !== "matched"
-    || pool.token1BalanceReconciliation.status !== "matched") {
+    || pool.token1BalanceReconciliation.status !== "matched"
+    || !pool.poolAddress.trim()) {
     throw new Error("Fee APR requires a reconciled STON.fi V1 pool state");
   }
-  if (valuation.status !== "ready" || valuation.poolAddress !== pool.poolAddress
+  verifyWalletAccounting(pool, "token0");
+  verifyWalletAccounting(pool, "token1");
+
+  if (valuation.status !== "ready" || valuation.valuationMethod !== "verified-v1-reserves-times-independent-median-prices"
+    || valuation.poolAddress !== pool.poolAddress
     || valuation.token0Master !== pool.token0WalletAudit.jettonMasterAddress
     || valuation.token1Master !== pool.token1WalletAudit.jettonMasterAddress) {
     throw new Error("USD valuation must belong to this exact STON.fi V1 pool and token order");
   }
-  if (volume.status !== "ready" || volume.dex !== "stonfi" || volume.poolId !== input.poolId) {
-    throw new Error("Volume consensus must belong to the exact STON.fi pool ID");
+
+  const token0Amount = positiveDecimal(valuation.token0Amount, "valuation.token0Amount");
+  const token1Amount = positiveDecimal(valuation.token1Amount, "valuation.token1Amount");
+  if (!Number.isFinite(valuation.token0PriceUsd) || valuation.token0PriceUsd <= 0
+    || !Number.isFinite(valuation.token1PriceUsd) || valuation.token1PriceUsd <= 0
+    || !Number.isFinite(valuation.tvlUsd) || valuation.tvlUsd <= 0) {
+    throw new RangeError("USD valuation prices and TVL must be finite and positive");
   }
-  if (!Number.isFinite(pool.lpFeeRate) || pool.lpFeeRate < 0 || pool.lpFeeRate > 0.1) {
-    throw new RangeError("Verified STON.fi V1 LP fee rate is invalid");
+  const recomputedTvl = token0Amount * valuation.token0PriceUsd
+    + token1Amount * valuation.token1PriceUsd;
+  const valuationTolerance = 1e-9 * Math.max(1, Math.abs(recomputedTvl), Math.abs(valuation.tvlUsd));
+  if (!Number.isFinite(recomputedTvl) || Math.abs(recomputedTvl - valuation.tvlUsd) > valuationTolerance) {
+    throw new Error("USD valuation TVL does not match its token amounts and price marks");
   }
+
+  if (volume.status !== "ready" || volume.dex !== "stonfi" || volume.poolId !== input.poolId
+    || !Number.isFinite(volume.volume24hUsd) || volume.volume24hUsd < 0
+    || !Number.isSafeInteger(volume.sourceCount) || volume.sourceCount < 2
+    || volume.sourceIds.length !== volume.sourceCount
+    || new Set(volume.sourceIds).size !== volume.sourceIds.length) {
+    throw new Error("Volume consensus must be internally consistent for the exact STON.fi pool ID");
+  }
+
+  if (!/^(0|[1-9]\\d*)$/.test(pool.lpFeeRaw)) {
+    throw new RangeError("Verified STON.fi V1 LP fee raw value is invalid");
+  }
+  const lpFeeRaw = BigInt(pool.lpFeeRaw);
+  if (lpFeeRaw > 10_000n || !Number.isFinite(pool.lpFeeRate)
+    || pool.lpFeeRate !== Number(lpFeeRaw) / 10_000) {
+    throw new RangeError("Verified STON.fi V1 LP fee rate does not match its raw on-chain component");
+  }
+
   return estimateFeeAprFromVolume({
     poolId: input.poolId,
     volume,
