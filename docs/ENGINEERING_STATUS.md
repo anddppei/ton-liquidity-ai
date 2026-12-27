@@ -116,3 +116,9 @@ The provider is not yet connected to scheduled ingestion, user-specific position
 Added `src/adapters/stonfi-v1-pool-state.ts` and extended the TON Center API v2 provider with the read-only V1 `get_pool_data` getter. The reader pins the call to a captured masterchain seqno, rejects mismatched anchors, validates raw reserves and fee-component bounds, preserves execution-block metadata, and normalizes only the LP fee component using the 10,000 divider. Protocol and referral fees remain separate and are not credited to LPs.
 
 This is raw on-chain state, not a complete market snapshot. It does not infer token decimals, token master identities, USD prices, TVL, volume, APR, rewards, or a trading signal. Token wallet ownership/master metadata and independent market valuation still need verification before any USD-valued pool snapshot can be admitted. The implementation is read-only and does not relax the unconditional ENTER block or enable transaction execution.
+
+
+## STON.fi V1 pool token-wallet identity verification
+Added `readVerifiedStonV1PoolState` to the STON.fi V1 read-only pool-state adapter. After reading `get_pool_data`, it reads `get_wallet_data` for each token wallet at the same captured masterchain seqno. The result is accepted only if each wallet address matches the pool getter, each wallet owner is the pool contract, and each jetton master matches the explicitly configured expected token master in exact token order. Wallet balances must be positive; any anchor mismatch or identity mismatch fails closed.
+
+This validates provider-reported on-chain getter structure only. It does not authenticate the RPC provider, verify state proofs, establish that a configured master is an economically legitimate token, retrieve token metadata decimals, or provide USD valuation/TVL/volume. No trading signal or transaction path is enabled.
