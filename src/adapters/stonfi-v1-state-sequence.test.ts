@@ -99,7 +99,11 @@ test("rejects changed pool, provider source, token order and wallet identity", (
     ...next,
     token1WalletAudit: { ...state().token1WalletAudit, jettonMasterAddress: "master-2" },
   })), /token master identity or token order changed/);
-  assert.throws(() => validateStonV1StateTransition(state(), state({ ...next, token0WalletAddress: "other-wallet" })), /token-wallet identity changed/);
+  assert.throws(() => validateStonV1StateTransition(state(), state({
+    ...next,
+    token0WalletAddress: "other-wallet",
+    token0WalletAudit: { ...state().token0WalletAudit, walletAddress: "other-wallet" },
+  })), /token-wallet identity changed/);
 });
 
 test("rejects unverified wallet reconciliation and non-monotonic timestamps", () => {
