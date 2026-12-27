@@ -225,7 +225,7 @@ export class FileStonV1StateJournal implements StonV1StateRepository {
     }
 
     const operation = this.pending.then(async () => {
-      if (this.closed || this.closing) throw new Error("STON.fi V1 journal is closing or closed");
+      if (this.closed) throw new Error("STON.fi V1 journal is closed");
       if (this.faulted) throw new Error("STON.fi V1 journal is faulted; reopen and verify it before compacting");
 
       const retained = this.history.list();
