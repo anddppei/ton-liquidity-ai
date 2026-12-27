@@ -237,3 +237,40 @@ test("bounds provider-supplied pool reserves and token-wallet balances to 256 bi
   );
 });
 
+test("bounds pool reserves, wallet balances, and collected fees to 256-bit raw amounts", async () => {
+  const above256Bits = (1n << 256n).toString();
+  const oversizedReserve = makeProvider({
+    getPoolData: async (_pool, seqno) => ({
+      anchor: { ...anchor, seqno },
+      value: { ...value, reserve0Raw: above256Bits },
+    }),
+  });
+  await assert.rejects(readStonV1PoolState({ provider: oversizedReserve, poolAddress: "pool" }), /256-bit raw amount limit/);
+
+  const oversizedFee = makeProvider({
+    getPoolData: async (_pool, seqno) => ({
+      anchor: { ...anchor, seqno },
+      value: { ...value, collectedProtocolFee1Raw: "9".repeat(10_000) },
+    }),
+  });
+  await assert.rejects(readStonV1PoolState({ provider: oversizedFee, poolAddress: "pool" }), /bounded non-negative atomic integer string/);
+
+  const oversizedWallet = makeProvider({
+    getLpWalletData: async (walletAddress, seqno) => ({
+      anchor: { ...anchor, seqno },
+      value: {
+        walletAddress,
+        ownerAddress: "pool-address",
+        jettonMasterAddress: walletAddress === value.token0WalletAddress ? "master-0" : "master-1",
+        balanceRaw: above256Bits,
+      },
+    }),
+  });
+  await assert.rejects(readVerifiedStonV1PoolState({
+    provider: oversizedWallet,
+    poolAddress: "pool-address",
+    expectedToken0Master: "master-0",
+    expectedToken1Master: "master-1",
+  }), /256-bit raw amount limit/);
+});
+
