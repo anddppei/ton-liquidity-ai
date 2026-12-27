@@ -43,12 +43,39 @@ function atomic(value: string, name: string): bigint {
 }
 
 function observationTime(value: string, name: string): number {
-  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/.test(value)) {
-    return fail(`${name} must be a timezone-qualified ISO timestamp`);
+  const match = /^(\\d{4})-(\\d{2})-(\\d{2})T(\\d{2}):(\\d{2}):(\\d{2})(?:\\.(\\d{1,9}))?(Z|([+-])(\\d{2}):(\\d{2}))$/.exec(value);
+  if (!match) return fail(`${name} must be a timezone-qualified ISO timestamp`);
+  const [, yearText, monthText, dayText, hourText, minuteText, secondText, fraction, , , offsetHourText, offsetMinuteText] = match;
+  const year = Number(yearText);
+  const month = Number(monthText);
+  const day = Number(dayText);
+  const hour = Number(hourText);
+  const minute = Number(minuteText);
+  const second = Number(secondText);
+  const offsetHour = Number(offsetHourText ?? 0);
+  const offsetMinute = Number(offsetMinuteText ?? 0);
+  if (month < 1 || month > 12 || hour > 23 || minute > 59 || second > 59
+    || offsetHour > 23 || offsetMinute > 59) {
+    return fail(`${name} has an out-of-range date/time component`);
+  }
+  const calendar = new Date(0);
+  calendar.setUTCFullYear(year, month - 1, day);
+  calendar.setUTCHours(hour, minute, second, Number((fraction ?? "").slice(0, 3).padEnd(3, "0")));
+  if (calendar.getUTCFullYear() !== year || calendar.getUTCMonth() !== month - 1
+    || calendar.getUTCDate() !== day || calendar.getUTCHours() !== hour
+    || calendar.getUTCMinutes() !== minute || calendar.getUTCSeconds() !== second) {
+    return fail(`${name} has an invalid calendar date/time`);
   }
   const parsed = Date.parse(value);
   if (!Number.isFinite(parsed)) return fail(`${name} is invalid`);
   return parsed;
+}
+
+function nonNegativeAtomic(value: string, name: string): bigint {
+  if (typeof value !== "string" || !/^(0|[1-9]\\d*)$/.test(value)) {
+    return fail(`${name} must be a non-negative atomic integer`);
+  }
+  return BigInt(value);
 }
 
 /** Validates one wallet-reconciled V1 snapshot, including its raw accounting fields. */
