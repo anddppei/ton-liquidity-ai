@@ -126,3 +126,41 @@ test("validates health policy arguments", async () => {
     /maxAgeMs must be a positive safe integer/,
   );
 });
+
+
+test("rejects timezone-less and impossible calendar timestamps", async () => {
+  for (const observedAt of ["2026-12-27T13:00:00", "2026-02-30T13:00:00.000Z"]) {
+    const result = await assessStonV1ObservationHealth({
+      repository: repository([state(100, observedAt)]),
+      nowMs,
+      maxAgeMs: 30_000,
+    });
+    assert.equal(result.status, "invalid_data");
+  }
+});
+
+test("rejects mixed pool versions or provider sources in one retained history", async () => {
+  const changedSource = state(101, "2026-12-27T13:00:55.000Z");
+  changedSource.source = "https://different-provider.example/api";
+  const sourceResult = await assessStonV1ObservationHealth({
+    repository: repository([
+      state(100, "2026-12-27T13:00:50.000Z"),
+      changedSource,
+    ]),
+    nowMs,
+    maxAgeMs: 30_000,
+  });
+  assert.equal(sourceResult.status, "invalid_data");
+
+  const changedVersion = state(101, "2026-12-27T13:00:55.000Z");
+  changedVersion.version = "v2";
+  const versionResult = await assessStonV1ObservationHealth({
+    repository: repository([
+      state(100, "2026-12-27T13:00:50.000Z"),
+      changedVersion,
+    ]),
+    nowMs,
+    maxAgeMs: 30_000,
+  });
+  assert.equal(versionResult.status, "invalid_data");
+});
