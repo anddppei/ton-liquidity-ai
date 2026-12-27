@@ -6,14 +6,11 @@ export interface DecisionConfig {
   minAprBeforeIl: number;
   maxRiskScore: number;
   staleAfterMs: number;
-  requireIlEstimate: boolean;
 }
 export const DEFAULT_DECISION_CONFIG: DecisionConfig = {
   minAprBeforeIl: 8,
   maxRiskScore: 45,
   staleAfterMs: 5 * 60_000,
-  // No entry is allowed until a pool-type-specific, position-level IL and exit-cost model exists.
-  requireIlEstimate: true,
 };
 
 export function assessPool(pool: PoolSnapshot, config = DEFAULT_DECISION_CONFIG): PoolAssessment {
@@ -30,7 +27,7 @@ export function assessPool(pool: PoolSnapshot, config = DEFAULT_DECISION_CONFIG)
     rationale.push("30d volatility is missing or invalid; no new entry is allowed");
   } else if (risk.score > config.maxRiskScore) {
     rationale.push("Risk score exceeds configured entry limit");
-  } else if (config.requireIlEstimate && !ilEstimateAvailable) {
+  } else if (!ilEstimateAvailable) {
     rationale.push("No validated pool-type-specific IL and exit-cost estimate; entry is blocked");
   } else if (yieldEstimate.aprBeforeIlEstimate >= config.minAprBeforeIl) {
     signal = "ENTER";
