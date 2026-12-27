@@ -96,3 +96,12 @@ This is a provider-injected read pipeline, not yet a concrete TON Center HTTP im
 The STON.fi V1 read orchestrator now accepts either a 64-character hexadecimal root hash or TON Center's canonical base64 representation of exactly 32 bytes. Comparisons normalize both representations to the same bytes, and malformed/non-canonical base64 is rejected. This avoids treating the API's serialized `root_hash` as hex-only data.
 
 Important integration boundary: TON Center `runGetMethod` accepts a masterchain `seqno` for historical state queries, while its response also carries a `block_id` for the execution context. A concrete provider must correctly interpret the endpoint's block semantics; it must not blindly compare a shard block root hash with the masterchain root hash. The current provider interface remains an injected contract and no live HTTP provider is claimed.
+
+
+## Concrete TON Center STON.fi V1 read-only provider
+
+Added `src/adapters/toncenter-stonfi-v1-provider.ts` using `@ton/core`. It calls TON Center API v2 `getMasterchainInfo` and `runGetMethod`, pins each getter request to the captured masterchain seqno, encodes owner-address slice BOCs, decodes address/number stack entries, and reads the STON.fi V1 `get_wallet_address`, `get_jetton_data`, `get_wallet_data`, and `get_expected_liquidity` methods. It validates response envelopes, getter exit codes, stack shape/types, execution block identifiers, HTTPS endpoint configuration, redirects, request timeout, and optional API-key header handling. The anchor cache is bounded; there are no retries or stale-data fallbacks.
+
+TON Center's returned `block_id` is preserved as execution-block metadata and is not conflated with the masterchain anchor: the getter may execute against a basechain shard block. The adapter sends the selected masterchain seqno but cannot independently prove provider honesty or verify liteserver state proofs. The current implementation is concrete RPC transport + parsing, not trustless verification.
+
+The provider is not yet connected to scheduled ingestion, user-specific position discovery, dashboard endpoints, or automated decisions. It is read-only and STON.fi V1-only; no signing, burn, transaction submission, or live trading path was added.
