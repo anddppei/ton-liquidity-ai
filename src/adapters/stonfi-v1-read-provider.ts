@@ -207,7 +207,7 @@ export async function readStonV1Redemption(
 
   const nowMs = (input.now ?? Date.now)();
   if (!Number.isFinite(nowMs)) throw new RangeError("clock must return a finite timestamp");
-  return normalizeStonV1RedemptionSnapshot({
+  const observation = normalizeStonV1RedemptionSnapshot({
     expectedOwnerAddress: ownerAddress,
     expectedLpWalletAddress: walletAddressRead.value,
     token0Address,
@@ -222,4 +222,28 @@ export async function readStonV1Redemption(
     observedAt: new Date(nowMs).toISOString(),
     source: provider.source,
   });
+
+  const reads = [
+    { method: "get_wallet_address", read: walletAddressRead },
+    { method: "get_jetton_data", read: minterRead },
+    { method: "get_expected_liquidity", read: expectedLiquidityRead },
+    { method: "get_wallet_data", read: walletRead },
+  ];
+  const executionBlockCount = reads.filter(({ read }) => read.executionBlock !== undefined).length;
+  if (executionBlockCount !== 0 && executionBlockCount !== reads.length) {
+    throw new Error("Provider must return execution block metadata for every getter or none");
+  }
+  if (executionBlockCount === 0) return observation;
+
+  return {
+    ...observation,
+    blockContext: {
+      masterchainSeqno: anchor.seqno,
+      masterchainRootHash: canonicalRootHash(anchor.rootHash, "masterchainAnchor"),
+      executionBlocks: reads.map(({ method, read }) => ({
+        method,
+        ...read.executionBlock!,
+      })),
+    },
+  };
 }
