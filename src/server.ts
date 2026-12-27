@@ -6,6 +6,7 @@ import { MemoryPaperLedger } from "./paper/ledger.js";
 import { isSnapshot } from "./server/validation.js";
 import { acceptSnapshot, InMemorySnapshotStore } from "./server/snapshot-store.js";
 import { summarizeSnapshotFreshness } from "./server/freshness.js";
+import { readJsonBody, RequestBodyError } from "./server/request-body.js";
 
 const port = Number(process.env.PORT ?? 8787);
 if (!Number.isInteger(port) || port < 1 || port > 65_535) throw new Error("PORT must be an integer between 1 and 65535");
@@ -24,17 +25,6 @@ const allowedOrigins = (process.env.CORS_ORIGIN ?? "").split(",").map((origin) =
 function send(res: ServerResponse, status: number, data: unknown): void {
   res.writeHead(status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
   res.end(JSON.stringify(data));
-}
-async function readJson(req: IncomingMessage): Promise<unknown> {
-  const chunks: Buffer[] = [];
-  let size = 0;
-  for await (const chunk of req) {
-    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-    size += buffer.length;
-    if (size > 256_000) throw new Error("Payload too large");
-    chunks.push(buffer);
-  }
-  return JSON.parse(Buffer.concat(chunks).toString("utf8"));
 }
 const server = createServer(async (req, res) => {
   try {
@@ -72,7 +62,7 @@ const server = createServer(async (req, res) => {
       if (expected && req.headers.authorization !== `Bearer ${expected}`) {
         return send(res, 401, { error: "Unauthorized" });
       }
-      const body = await readJson(req);
+      const body = await readJsonBody(req);
       if (!isSnapshot(body)) return send(res, 400, { error: "Invalid pool snapshot schema or untrusted source metadata" });
       const assessment = assessPool(body);
       const acceptance = acceptSnapshot(body, snapshots, MAX_SNAPSHOTS);
@@ -88,7 +78,8 @@ const server = createServer(async (req, res) => {
     return send(res, 404, { error: "Not found" });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Internal error";
-    return send(res, message === "Payload too large" ? 413 : 400, { error: message });
+    const status = error instanceof RequestBodyError ? error.status : 500;
+    return send(res, status, { error: status === 500 ? "Internal server error" : message });
   }
 });
 server.listen(port, () => {
