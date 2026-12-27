@@ -122,7 +122,7 @@ export async function readStonV1Redemption(
   if (input.token0Address === input.token1Address) {
     throw new RangeError("STON.fi V1 pool token addresses must be distinct");
   }
-  if (!/^(0|[1-9]\\d*)$/.test(input.lpTokenAmountRaw)
+  if (!/^(0|[1-9]\d*)$/.test(input.lpTokenAmountRaw)
     || BigInt(input.lpTokenAmountRaw) <= 0n) {
     throw new RangeError("lpTokenAmountRaw must be a positive atomic integer string");
   }
