@@ -25,6 +25,11 @@ export interface ConstantProductExitQuotePolicy {
 export interface ConstantProductExitQuote {
   /** Exact normalized input amount used to produce this quote. */
   amountIn: number;
+  /** Reserve and fee inputs retained so downstream aggregation can revalidate arithmetic. */
+  reserveIn: number;
+  reserveOut: number;
+  feeRate: number;
+  tokenOutPriceUsd: number;
   status: "ready" | "blocked";
   amountOut: number;
   spotAmountOut: number;
@@ -137,6 +142,10 @@ export function quoteConstantProductExit(
 
   return {
     amountIn: input.amountIn,
+    reserveIn: input.reserveIn,
+    reserveOut: input.reserveOut,
+    feeRate: input.feeRate,
+    tokenOutPriceUsd: input.tokenOutPriceUsd,
     status: reasons.length === 0 ? "ready" : "blocked",
     amountOut,
     spotAmountOut,
