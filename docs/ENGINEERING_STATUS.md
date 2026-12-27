@@ -240,3 +240,8 @@ Made the asynchronous `StonV1StateRepository` consistency contract explicit in i
 
 
 Follow-up hardening: the one-shot observation flow checks the repository's current pool identity before append, rejects accidental cross-pool wiring, and explicitly reports masterchain seqno gaps (`sequenceGap`, `skippedMasterchainBlocks`) on accepted transitions. The repository append remains the atomic authority for concurrent ordering; the preflight check alone is not a concurrency lock. A seqno gap is reported, not silently treated as continuous coverage.
+
+
+### STON.fi observation continuity diagnostics
+
+The one-shot observation result now surfaces continuity metadata derived only from the repository's committed transition: `sequenceGap`, `seqnoDelta`, and `elapsedMs`. The first observation has no prior transition and reports null delta/elapsed values. A valid forward transition with a seqno jump remains persisted but is explicitly marked as a gap; this preserves the audit record while preventing downstream monitoring from assuming uninterrupted coverage. This diagnostic does not establish shard-block completeness or TON finality.
