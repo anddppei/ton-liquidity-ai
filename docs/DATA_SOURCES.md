@@ -1,0 +1,37 @@
+# DEX data-source research
+
+Research checked on 2026-12-27. Endpoints and schemas must be revalidated during implementation and monitored for breaking changes.
+
+## STON.fi
+- Official REST API base: `https://api.ston.fi`
+- Pool discovery: `GET /v1/pools`
+- Per-pool data: `GET /v1/pools/{addr_str}`
+- Pool statistics: `GET /v1/stats/pool?since=...&until=...`
+- Farms: `GET /v1/farms` and `GET /v1/farms/by_pool/{pool_addr_str}`
+- Current OpenAPI: `https://api.ston.fi/api-doc/openapi.json`
+- The OpenAPI schema includes pool statistics with token volumes/liquidity and LP price in USD. USD TVL and USD volume must be derived only when token amounts/decimals and trustworthy prices are available; never assume raw token units are USD.
+- Sources: https://docs.ston.fi/developer-section/dex/api/reference and https://api.ston.fi/swagger-ui/
+
+## DeDust
+- Official docs describe pool discovery at `GET https://api.dedust.io/v2/pools`.
+- Developer news has announced migration guidance to the mainnet host `https://mainnet.api.dedust.io/v2/`; verify the live response/schema before choosing the production base URL.
+- DeDust supports volatile constant-product and stable-swap pool types; the pool curve must be preserved in the normalized model because risk and IL differ by pool type.
+- Sources: https://docs.dedust.io/reference/getting-available-pools and https://docs.dedust.io/docs/concepts
+
+## TONCO
+- Indexer / GraphQL endpoint: `https://indexer.tonco.io`
+- Pool discovery is available via GraphQL `pools`.
+- Farming APR endpoint: `GET https://api-farming.tonco.io/apr?pool={pool_address}`
+- TONCO is concentrated liquidity; an APR value for a pool is not a universal LP return. A position's tick range, liquidity distribution, price movement, fee growth, and time out of range matter. Treat pool APR as provider metadata, not as expected net yield for an arbitrary position.
+- Sources: https://docs.tonco.io/en/technical-reference/integration-faq.html and https://docs.tonco.io/ru/technical-reference-en.html
+
+## Adapter acceptance criteria
+An adapter may emit a normalized `PoolSnapshot` only after:
+1. Schema validation and provider identity verification.
+2. Explicit token decimals and USD pricing provenance.
+3. TVL and volume converted to USD using the same valuation timestamp.
+4. Fee rate semantics (pool fee vs protocol fee vs LP fee) verified.
+5. Observation timestamp and source URL retained.
+6. Missing or stale data causes a rejected snapshot, never a zero-filled or invented value.
+
+For concentrated-liquidity pools, add a position-specific model before ranking them alongside full-range constant-product pools.
