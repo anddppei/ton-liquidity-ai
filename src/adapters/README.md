@@ -55,3 +55,9 @@ TON Center's `runGetMethod` response `block_id` is retained as separate executio
 The adapter currently exposes a concrete provider for direct read-only use; it is not yet wired into scheduled DEX ingestion, user sessions, dashboard routes, or live LP decisions. STON.fi V1 only. V2-family contracts require separate adapters. It does not submit transactions, sign messages, burn LP tokens, or enable live trading.
 
 The resulting `LpRedemptionObservation` also carries the requested masterchain seqno/root hash and the four returned getter execution block IDs when the provider supplies complete metadata. The generic LP redemption assessment validates and preserves this context for audit. Partial execution-block metadata is rejected rather than silently presented as complete.
+
+
+## STON.fi V1 on-chain pool-state reader
+`stonfi-v1-pool-state.ts` adds `readStonV1PoolState`, backed by the concrete TON Center provider's pinned `get_pool_data` getter. It validates that the read reports the same masterchain seqno/root anchor selected before the call, validates positive raw reserves and integer fee components, retains the execution-block metadata, and exposes the LP fee separately from protocol and referral fee components. The LP fee fraction uses the documented V1 divider of 10,000; protocol/referral fees are not counted as LP income.
+
+The result intentionally contains raw reserve amounts and token wallet addresses, not a generic `PoolSnapshot`. Token decimals, token master identities, USD prices, TVL, volume, rewards, and APR are not inferred. A caller must separately verify token wallet ownership/master metadata and obtain independently timestamped market prices and volume before creating a USD-valued snapshot. This reader is read-only and does not change paper-only mode or the ENTER gate. Provider-reported anchors are consistency metadata, not cryptographic state proof.
