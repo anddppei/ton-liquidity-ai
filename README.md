@@ -82,4 +82,4 @@ Values below are illustrative only, not live pool data.
 - Net LP return remains unavailable until IL, fees/rewards, gas, slippage, and exit costs can be estimated for a specific position and holding horizon.
 - Provider adapters, durable storage, historical market-data collection, walk-forward validation, calibrated IL forecasts, TGCloud deployment, TON Connect proof verification, and security audit remain incomplete.
 
-See [engineering status](docs/ENGINEERING_STATUS.md) and [DEX data-source research](docs/DATA_SOURCES.md).
+See [engineering status](docs/ENGINEERING_STATUS.md), [backtest formulas and assumptions](docs/BACKTESTING.md), and [DEX data-source research](docs/DATA_SOURCES.md).
