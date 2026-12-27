@@ -39,7 +39,7 @@ function isValidTimezoneQualifiedIsoDateTime(value: string): boolean {
   const calendar = new Date(Date.UTC(year, month - 1, day));
   if (calendar.getUTCFullYear() !== year || calendar.getUTCMonth() !== month - 1 ||
       calendar.getUTCDate() !== day || hour > 23 || minute > 59 || second > 59) return false;
-  if (zone.toUpperCase() !== "Z" &&
+  if (zone && zone.toUpperCase() !== "Z" &&
       (Number(zoneHourText) > 23 || Number(zoneMinuteText) > 59)) return false;
   return Number.isFinite(Date.parse(value));
 }
