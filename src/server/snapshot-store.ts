@@ -11,7 +11,7 @@ export interface SnapshotStore {
   list(): PoolSnapshot[];
   history(poolId: string, limit?: number): PoolSnapshot[];
   /** Atomically applies freshness, capacity, and mutation for one pool snapshot. */
-  accept(snapshot: PoolSnapshot, maxSnapshots: number): SnapshotAcceptance;
+  accept(snapshot: PoolSnapshot, maxSnapshots: number): Promise<SnapshotAcceptance>;
   /** Low-level insertion for controlled initialization; still enforces per-pool ordering. */
   set(poolId: string, snapshot: PoolSnapshot): void;
 }
@@ -56,7 +56,7 @@ export class InMemorySnapshotStore implements SnapshotStore {
     return entries.slice(entries.length - boundedLimit).map(cloneSnapshot);
   }
 
-  accept(snapshot: PoolSnapshot, maxSnapshots: number): SnapshotAcceptance {
+  async accept(snapshot: PoolSnapshot, maxSnapshots: number): Promise<SnapshotAcceptance> {
     if (!Number.isSafeInteger(maxSnapshots) || maxSnapshots < 1) {
       throw new RangeError("maxSnapshots must be a positive safe integer");
     }
