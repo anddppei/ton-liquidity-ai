@@ -28,16 +28,16 @@ function regimeAssessments(input: ConstantProductBar[]): MarketRegimeAssessment[
 }
 
 test("attributes only out-of-sample interval PnL to the contemporaneous regime", () => {
-  const history = bars(6);
+  const history = bars(7);
   const folds = createWalkForwardFolds(history, 3, 2);
   const assessments = regimeAssessments(history);
   const report = evaluateWalkForwardByRegime(history, assessments, folds, 1_000);
   assert.equal(report.status, "ready");
   assert.equal(report.foldsEvaluated, 2);
-  assert.equal(report.testIntervals, 3);
-  assert.equal(report.evaluatedIntervals, 3);
+  assert.equal(report.testIntervals, 4);
+  assert.equal(report.evaluatedIntervals, 4);
   assert.equal(report.excludedInsufficientRegimeIntervals, 0);
-  assert.equal(report.byRegime.reduce((sum, item) => sum + item.intervals, 0), 3);
+  assert.equal(report.byRegime.reduce((sum, item) => sum + item.intervals, 0), 4);
   assert.ok(report.totalLpPnlUsd > 0);
 });
 
@@ -48,7 +48,7 @@ test("excludes intervals whose regime window is not yet populated", () => {
   const report = evaluateWalkForwardByRegime(history, assessments, folds, 1_000);
   assert.equal(report.testIntervals, 4);
   assert.equal(report.excludedInsufficientRegimeIntervals, 2);
-  assert.equal(report.evaluatedIntervals, 3);
+  assert.equal(report.evaluatedIntervals, 2);
 });
 
 test("returns insufficient status when no test interval has a valid regime", () => {
