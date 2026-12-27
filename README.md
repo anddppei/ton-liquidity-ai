@@ -43,7 +43,7 @@ Backend endpoints:
 - `GET /api/dashboard`
 - `POST /api/pools/snapshot`
 
-Set `INGEST_API_TOKEN` in production and send it as a Bearer token when ingesting snapshots. Without a configured token, production ingestion is disabled. The current snapshot store and paper ledger are in-memory and reset on process restart.
+Set a randomly generated `INGEST_API_TOKEN` of at least 32 characters in production and send it as a Bearer token when ingesting snapshots. Production startup fails closed if the token is missing or too short. Only `TRADING_MODE=paper` is accepted. The current snapshot store and paper ledger are in-memory and reset on process restart.
 
 ## Run the Telegram Mini App locally
 ```bash
