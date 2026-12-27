@@ -171,3 +171,6 @@ These checks reduce local corruption and lifecycle races; they do not provide di
 
 `docs/postgres-stonfi-v1-state-schema.sql` proposes a history table keyed by pool address and masterchain seqno plus a head pointer with a foreign key to the committed history row. The documented writer protocol takes a transaction-scoped per-pool advisory lock, validates the candidate against the committed head, inserts immutable history, and updates the head in one transaction. Duplicate seqnos (including conflicting roots) fail at the primary key. Retention is separate maintenance and must preserve the head row. This is a schema and transaction contract only: no PostgreSQL driver, credentials, migrations runner, or runtime adapter is configured. Provider-returned state is still not a cryptographic TON proof or reorg/finality guarantee.
 
+
+
+The observation boundary also performs a preflight repository-pool identity check before append, preventing accidental reuse of a repository already populated for another pool. This check is diagnostic; concurrent append ordering and transition validation must still be enforced atomically by the repository. Accepted transitions now expose `sequenceGap` and `skippedMasterchainBlocks` so callers cannot mistake a forward seqno jump for uninterrupted observation coverage.
