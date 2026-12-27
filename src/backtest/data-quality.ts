@@ -26,6 +26,24 @@ export interface ConstantProductDataQualityReport {
   issues: DataQualityIssue[];
 }
 
+function isValidTimezoneQualifiedIsoDateTime(value: string): boolean {
+  const match = /^(\\d{4})-(\\d{2})-(\\d{2})T(\\d{2}):(\\d{2}):(\\d{2})(?:\\.\\d+)?(Z|([+-])(\\d{2}):(\\d{2}))$/i.exec(value);
+  if (!match) return false;
+  const [, yearText, monthText, dayText, hourText, minuteText, secondText, zone, , zoneHourText, zoneMinuteText] = match;
+  const year = Number(yearText);
+  const month = Number(monthText);
+  const day = Number(dayText);
+  const hour = Number(hourText);
+  const minute = Number(minuteText);
+  const second = Number(secondText);
+  const calendar = new Date(Date.UTC(year, month - 1, day));
+  if (calendar.getUTCFullYear() !== year || calendar.getUTCMonth() !== month - 1 ||
+      calendar.getUTCDate() !== day || hour > 23 || minute > 59 || second > 59) return false;
+  if (zone.toUpperCase() !== "Z" &&
+      (Number(zoneHourText) > 23 || Number(zoneMinuteText) > 59)) return false;
+  return Number.isFinite(Date.parse(value));
+}
+
 export interface DataQualityOptions {
   minimumBars?: number;
   /** Expected spacing between bars. When set, larger gaps are reported. */
@@ -75,8 +93,7 @@ export function inspectConstantProductHistory(
 
   bars.forEach((bar, index) => {
     const timestamp = Date.parse(bar.timestamp);
-    const hasExplicitTimezone = /(?:Z|[+-]\\d{2}:?\\d{2})$/i.test(bar.timestamp);
-    if (!Number.isFinite(timestamp) || !hasExplicitTimezone) {
+    if (!isValidTimezoneQualifiedIsoDateTime(bar.timestamp) || !Number.isFinite(timestamp)) {
       add("invalid_timestamp", "error", "Timestamp must be a valid ISO date-time with an explicit timezone", index);
     } else {
       firstTimestamp ??= bar.timestamp;
