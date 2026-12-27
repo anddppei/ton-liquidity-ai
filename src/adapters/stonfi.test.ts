@@ -4,7 +4,7 @@ import { fetchStonPools, normalizeStonPool, type StonPoolRecord } from "./stonfi
 
 const raw: StonPoolRecord = {
   address: "pool-address", token0_address: "token-a", token1_address: "token-b",
-  lp_fee: "30", lp_total_supply_usd: "100000", volume_24h_usd: "25000", deprecated: false,
+  lp_fee: "20", lp_total_supply_usd: "100000", volume_24h_usd: "25000", deprecated: false,
 };
 
 test("STON.fi discovery safely ignores malformed provider records", async () => {
@@ -19,13 +19,13 @@ test("STON.fi discovery rejects an unexpected response schema", async () => {
   await assert.rejects(() => fetchStonPools(fetcher), /pool_list schema/);
 });
 test("STON.fi normalization requires explicit fee unit resolver", () => {
-  const snapshot = normalizeStonPool(raw, () => 0.003, () => "constant_product", "2026-12-27T12:00:00.000Z");
+  const snapshot = normalizeStonPool(raw, () => 0.002, () => "constant_product", "2026-12-27T12:00:00.000Z");
   assert.equal(snapshot.feeRate, 0.003);
   assert.equal(snapshot.poolCurve, "constant_product");
   assert.equal(snapshot.tvlUsd, 100000);
 });
 test("STON.fi normalization rejects missing USD TVL", () => {
-  assert.throws(() => normalizeStonPool({ ...raw, lp_total_supply_usd: null }, () => 0.003, () => "constant_product", "2026-12-27T12:00:00.000Z"), /TVL/);
+  assert.throws(() => normalizeStonPool({ ...raw, lp_total_supply_usd: null }, () => 0.002, () => "constant_product", "2026-12-27T12:00:00.000Z"), /TVL/);
 });
 test("STON.fi normalization rejects unresolved fee units", () => {
   assert.throws(() => normalizeStonPool(raw, () => null, () => "constant_product", "2026-12-27T12:00:00.000Z"), /fee/);
