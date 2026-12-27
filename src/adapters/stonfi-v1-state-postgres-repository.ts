@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import type { StonV1VerifiedPoolState } from "./stonfi-v1-pool-state.js";
 import {
   validateStonV1StateSnapshot,
@@ -94,6 +95,19 @@ export class PostgresStonV1StateRepository implements StonV1StateRepository {
           "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
           [`stonfi-v1:${this.poolAddress}`],
         );
+        // Retry-safe idempotency: an exact replay of an already committed
+        // seqno is acknowledged without inserting or advancing the head. A
+        // different payload at that seqno is a hard conflict, never an overwrite.
+        const existing = await client.query<{ state: unknown }>(
+          "SELECT state FROM stonfi_v1_state_history WHERE pool_address = $1 AND masterchain_seqno = $2",
+          [this.poolAddress, state.masterchainAnchor.seqno],
+        );
+        if (existing.rows[0]) {
+          const existingState = decodeState(existing.rows[0].state);
+          if (isDeepStrictEqual(existingState, state)) return undefined;
+          throw new Error("conflicting STON.fi V1 observation for existing masterchain seqno");
+        }
+
         const head = await client.query<{ state: unknown }>(
           "SELECT state FROM stonfi_v1_state_history WHERE pool_address = $1 ORDER BY masterchain_seqno DESC LIMIT 1",
           [this.poolAddress],
