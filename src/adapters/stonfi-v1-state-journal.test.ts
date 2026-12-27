@@ -50,12 +50,12 @@ test("persists, fsyncs and restores validated history after restart", async (t) 
   await journal.append(state(101, 1, "b"));
   await journal.append(state(102, 2, "c"));
   assert.equal(journal.size, 2);
-  assert.equal(journal.latest()?.masterchainAnchor.seqno, 102);
+  assert.equal((await journal.latest())?.masterchainAnchor.seqno, 102);
   await journal.close();
 
   const restored = await FileStonV1StateJournal.open(path, { historyLimit: 2 });
   assert.equal(restored.size, 2);
-  assert.deepEqual(restored.list().map((entry) => entry.masterchainAnchor.seqno), [101, 102]);
+  assert.deepEqual((await restored.list()).map((entry) => entry.masterchainAnchor.seqno), [101, 102]);
   await restored.close();
 });
 
@@ -102,7 +102,7 @@ test("serializes concurrent appends in call order", async (t) => {
   assert.equal(results[0], undefined);
   assert.equal(results[1]?.seqnoDelta, 1);
   assert.equal(results[2]?.seqnoDelta, 1);
-  assert.equal(journal.latest()?.masterchainAnchor.seqno, 102);
+  assert.equal((await journal.latest())?.masterchainAnchor.seqno, 102);
   await journal.close();
 });
 
@@ -132,7 +132,7 @@ test("snapshots caller input before the queued append can observe later mutation
   const pending = journal.append(input);
   input.reserve0Raw = "9999";
   await pending;
-  assert.equal(journal.latest()?.reserve0Raw, "1000");
+  assert.equal((await journal.latest())?.reserve0Raw, "1000");
   await journal.close();
 });
 
