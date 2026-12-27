@@ -67,6 +67,7 @@ test("reports a continuous first observation without inventing a previous seqno"
   assert.equal(result.masterchainSeqno, 42);
   assert.equal(result.sequenceGap, false);
   assert.equal(result.seqnoDelta, null);
+  assert.equal(result.skippedMasterchainBlocks, null);
   assert.equal(result.elapsedMs, null);
 });
 
@@ -94,6 +95,7 @@ test("surfaces a masterchain seqno gap from the committed transition", async () 
   if (!result.accepted) return;
   assert.equal(result.sequenceGap, true);
   assert.equal(result.seqnoDelta, 3);
+  assert.equal(result.skippedMasterchainBlocks, 2);
   assert.equal(result.elapsedMs, 12000);
   assert.equal(result.transition?.previousSeqno, 39);
 });
@@ -146,4 +148,41 @@ test("repository write failure is not reported as an accepted observation", asyn
     stage: "persist",
     code: "repository_write_failed",
   });
+});
+
+
+test("repository pool mismatch blocks append", async () => {
+  let appendCalls = 0;
+  const result = await observeStonV1PoolOnce({
+    ...input,
+    provider: makeProvider(),
+    repository: makeRepository({
+      latest: async () => ({ poolAddress: "another-pool" } as never),
+      append: async () => { appendCalls += 1; return undefined; },
+    }),
+  });
+  assert.deepEqual(result, {
+    accepted: false,
+    stage: "identity",
+    code: "pool_identity_mismatch",
+  });
+  assert.equal(appendCalls, 0);
+});
+
+test("repository head read failure blocks append", async () => {
+  let appendCalls = 0;
+  const result = await observeStonV1PoolOnce({
+    ...input,
+    provider: makeProvider(),
+    repository: makeRepository({
+      latest: async () => { throw new Error("storage unavailable"); },
+      append: async () => { appendCalls += 1; return undefined; },
+    }),
+  });
+  assert.deepEqual(result, {
+    accepted: false,
+    stage: "persist",
+    code: "repository_write_failed",
+  });
+  assert.equal(appendCalls, 0);
 });
