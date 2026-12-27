@@ -49,7 +49,10 @@ function approximatelyEqual(actual: number, expected: number): boolean {
 
 function validateLeg(name: string, leg: PositionExitLeg): void {
   if (!leg.token.trim()) throw new RangeError(name + ".token must not be empty");
-  if (!leg.settlementAsset.trim()) throw new RangeError(name + ".settlementAsset must not be empty");\n  if (leg.quote.tokenIn !== leg.token) throw new RangeError(name + " quote input token does not match the redeemed position token");\n  if (leg.quote.tokenOut !== leg.settlementAsset) throw new RangeError(name + " quote output token does not match the settlement asset");\n  if (!leg.quote.dex.trim() || !leg.quote.poolId.trim()) throw new RangeError(name + " quote route identity must not be empty");
+  if (!leg.settlementAsset.trim()) throw new RangeError(name + ".settlementAsset must not be empty");
+  if (leg.quote.tokenIn !== leg.token) throw new RangeError(name + " quote input token does not match the redeemed position token");
+  if (leg.quote.tokenOut !== leg.settlementAsset) throw new RangeError(name + " quote output token does not match the settlement asset");
+  if (!leg.quote.dex.trim() || !leg.quote.poolId.trim()) throw new RangeError(name + " quote route identity must not be empty");
   positive(name + ".redeemedAmount", leg.redeemedAmount);
   const quote = leg.quote;
   if (!Number.isFinite(quote.amountIn) || quote.amountIn !== leg.redeemedAmount) {
