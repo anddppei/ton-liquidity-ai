@@ -4,6 +4,7 @@
 - Typed normalized pool snapshot model and strict numeric/source validation at ingestion.
 - Fee and reward APR screening explicitly labelled as pre-IL APR.
 - Exact 50/50 constant-product IL scenario formula from relative price ratio, with unit tests.
+- Historical constant-product scenario backtester comparing LP value against HODL, with interval fee accrual, realized rewards, gas/other costs, exit costs, and input validation.
 - Entry gate unconditionally blocks ENTER signals until position-specific IL, gas, slippage, and exit-cost models are validated.
 - Risk scoring for stale/future data, TVL, volume, volatility, and unknown DEX source.
 - STON.fi raw pool discovery adapter; fee units and provider timestamp must be explicitly resolved before normalization.
@@ -16,13 +17,14 @@
 ## Not implemented
 - Production-ready DEX ingestion and verified fee/volume semantics for all providers.
 - Durable database and historical snapshot retention.
-- Backtesting, walk-forward validation, calibrated IL forecasts, and strategy training.
+- Walk-forward validation, calibrated future IL forecasts, and strategy training.
 - Position-specific concentrated-liquidity valuation for TONCO.
 - TON Connect proof verification, Telegram bot notifications, and authenticated user sessions.
 - TGCloud deployment, platform database/scheduler integration, monitoring, and security audit.
 
 ## Model limitations
 - The displayed pre-IL APR annualizes a single 24h observation and is highly unstable; it is not a forecast.
+- The current backtester is a historical scenario tool for 50/50 full-range constant-product pools only. Fee share is approximated using initial capital divided by interval TVL; it requires interval volume and position-attributable reward/cost inputs.
 - Constant-product IL function is a deterministic historical scenario formula, not a future price predictor and not applicable to stable or concentrated-liquidity pools.
 - No net LP return is emitted until IL, fees/rewards, gas, slippage, and exit costs can be estimated for a specific position and holding horizon.
 - The system remains paper/research only. No transaction execution code is present.
