@@ -237,9 +237,3 @@ Exit quotes now expose a deterministic reference transition for the generic fee-
 
 Made the asynchronous `StonV1StateRepository` consistency contract explicit in its public interface and adapter documentation. Implementations must validate the initial snapshot and every forward transition, keep rejected writes invisible, make successful writes durable before exposing them, serialize concurrent appends in invocation order, return defensive copies, and provide bounded chronological history (oldest retained entry first). `close()` must be idempotent, drain accepted writes, and reject new writes. The file journal currently satisfies these semantics for one process and one writer; a future PostgreSQL implementation must enforce them with a per-pool transaction/lock and atomic history-plus-head commit. The interface change does not add a database driver or prove database behavior.
 
-
-### One-shot STON.fi V1 observation-to-repository flow
-
-Added `observeStonV1PoolOnce` as an explicit orchestration boundary: it reads one pool snapshot at a pinned masterchain anchor, verifies configured token-wallet identities and reserve-plus-collected-fee reconciliation, then submits the resulting state to the asynchronous repository. Read/verification failures and repository/sequence/persistence rejections are returned as separate fail-closed outcomes; only a successful append is reported as accepted. Tests cover a successful first observation, RPC failure, wallet-accounting failure, and duplicate/regressing-sequence repository rejection.
-
-This is a one-shot primitive, not a scheduler or a production ingestion service. It does not add automatic retries, market USD valuation, a trading signal, or transaction execution. The existing local journal remains single-process filesystem storage; no managed durable serverless store or trustless TON state-proof verification is claimed.
