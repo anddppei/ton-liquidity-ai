@@ -5,6 +5,7 @@ The current backtester is a historical scenario calculator for a 50/50, full-ran
 ## Required historical inputs
 
 Each bar must contain:
+- `timestamp`: ISO date-time with an explicit timezone; observations must be strictly increasing.
 - `relativePriceRatio`: current token0/token1 price ratio divided by the entry ratio.
 - `hodlValueUsd`: current USD value of holding the original 50/50 token basket.
 - `intervalVolumeUsd`: volume for this exact interval, not a rolling 24-hour figure.
@@ -12,6 +13,12 @@ Each bar must contain:
 - `feeRate`: LP fee fraction only. Protocol fee share is excluded.
 - `rewardUsd`: rewards actually attributable to the simulated position for this interval.
 - `costsUsd`: gas and other position-specific costs during the interval.
+
+## Data-quality gate
+
+`inspectConstantProductHistory` checks timestamps, chronological ordering, price ratios, non-negative financial inputs, positive TVL, allocation-versus-TVL limits, and fee-rate bounds before a backtest can run. Blocking errors reject the backtest; no values are silently repaired or interpolated.
+
+When the expected bar interval is known, pass `expectedIntervalMs` and optionally `maxGapMultiple` to identify large gaps. Gaps are warnings rather than automatic failures because provider outages and market-specific sampling need investigation, not fabricated bars. Configure `minimumBars` for the intended research horizon. A one-bar scenario is not evidence of a robust strategy.
 
 ## Calculations
 
@@ -42,4 +49,4 @@ LP value = HODL value * (1 - IL) + fees + rewards - costs - exit costs
 - Rewards and costs must be actual position-attributable historical inputs; pool-level farm APR must not be substituted.
 - The result is a historical comparison, not a forecast and not a signal to deploy capital.
 
-Before this is used for strategy selection, add walk-forward tests, multiple market regimes, data-quality checks, and independent validation against known on-chain position accounting.
+Before this is used for strategy selection, add walk-forward tests, multiple market regimes, verified provider provenance, and independent validation against known on-chain position accounting.
