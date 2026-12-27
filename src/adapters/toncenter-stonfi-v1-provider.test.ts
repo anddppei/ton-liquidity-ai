@@ -286,3 +286,52 @@ test("TON Center provider accepts a valid numeric Content-Length header", async 
   const anchor = await provider.getMasterchainAnchor();
   assert.equal(anchor.seqno, 123456);
 });
+
+
+test("TON Center provider bounds getter integers to non-negative TVM 257-bit values", async () => {
+  const makeProvider = (totalSupply: string) => {
+    const fetchImpl: typeof fetch = async (input) => {
+      if (String(input).endsWith("/getMasterchainInfo")) {
+        return response({ last: { seqno: 123456, root_hash: rootHash } });
+      }
+      return response({
+        exit_code: 0,
+        stack: [
+          ["num", totalSupply],
+          ["num", "0"],
+          addressSlice(owner),
+          ["cell", emptyCell],
+          ["cell", emptyCell],
+        ],
+        block_id: {
+          workchain: 0,
+          shard: "0",
+          seqno: 987,
+          root_hash: rootHash,
+          file_hash: fileHash,
+        },
+      });
+    };
+    return createTonCenterStonV1ReadProvider({ fetchImpl });
+  };
+
+  const maximum = ((1n << 257n) - 1n).toString();
+  const validProvider = makeProvider(maximum);
+  const anchor = await validProvider.getMasterchainAnchor();
+  const valid = await validProvider.getLpMinterData(pool, anchor.seqno);
+  assert.equal(valid.value.totalSupplyRaw, maximum);
+
+  const oversizedTextProvider = makeProvider("9".repeat(79));
+  const oversizedAnchor = await oversizedTextProvider.getMasterchainAnchor();
+  await assert.rejects(
+    oversizedTextProvider.getLpMinterData(pool, oversizedAnchor.seqno),
+    /exceeds the TVM integer range/,
+  );
+
+  const outOfRangeProvider = makeProvider((1n << 257n).toString());
+  const outOfRangeAnchor = await outOfRangeProvider.getMasterchainAnchor();
+  await assert.rejects(
+    outOfRangeProvider.getLpMinterData(pool, outOfRangeAnchor.seqno),
+    /exceeds the non-negative TVM integer range/,
+  );
+});
