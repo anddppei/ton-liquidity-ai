@@ -35,3 +35,19 @@ An adapter may emit a normalized `PoolSnapshot` only after:
 6. Missing or stale data causes a rejected snapshot, never a zero-filled or invented value.
 
 For concentrated-liquidity pools, add a position-specific model before ranking them alongside full-range constant-product pools.
+
+
+## Pool-curve classification rules (verified 2026-12-27)
+
+- STON.fi is not safe to treat as one universal curve across all versions: its V2 pool getter exposes `get_pool_type` values including `constant_product`, `stableswap`, `weighted_stableswap`, and `weighted_const_product`. Its V2 fee ratio uses a denominator of 10,000 (a 1% fee is represented by 100). Only the LP fee component belongs in LP fee APR; protocol fees must not be counted as LP income.
+- STON.fi V1 is documented as constant-product and its fee divider is also 10,000.
+- DeDust distinguishes volatile constant-product pools from stable-swap pools. Stable-swap pools must not be sent through the constant-product IL/backtest engine.
+- TONCO is concentrated liquidity: APR depends on the individual position's liquidity share and price range; out-of-range positions stop earning swap fees. The pool-level APR must not be treated as the expected APR for an arbitrary position.
+- The normalized model therefore requires an explicit `poolCurve` classification. Unknown or unsupported curves are excluded from the constant-product strategy path.
+
+Sources:
+- STON.fi V2 pool type and fee units: https://docs.ston.fi/developer-section/dex/smart-contracts/v2/pool
+- STON.fi V1 constant-product and fee divider: https://docs.ston.fi/developer-section/dex/smart-contracts/v1/pool
+- DeDust volatile vs stable-swap curves: https://docs.dedust.io/docs/concepts
+- TONCO position-specific APR: https://docs.tonco.io/en/liquidity-providing-tutorial/how-apr-is-calculated.html
+- TONCO out-of-range behavior: https://docs.tonco.io/en/liquidity-providing-tutorial/adding-liquidity.html
