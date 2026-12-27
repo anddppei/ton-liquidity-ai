@@ -81,3 +81,35 @@ test("inherits the timestamp alignment guard from the canonical fee APR calculat
     volume, maxTimestampSkewMs: 1_000,
   }), /not time-aligned/);
 });
+
+
+test("rejects a tampered TVL that no longer matches the valuation components", () => {
+  assert.throws(() => estimateStonV1FeeApr({
+    poolId: "canonical-pool-1", pool, valuation: { ...valuation, tvlUsd: 999 },
+    volume, maxTimestampSkewMs: 1_000,
+  }), /does not match its token amounts/);
+});
+
+test("rejects fee-rate drift from the raw on-chain LP fee and broken wallet accounting", () => {
+  assert.throws(() => estimateStonV1FeeApr({
+    poolId: "canonical-pool-1", pool: { ...pool, lpFeeRate: 0.003 },
+    valuation, volume, maxTimestampSkewMs: 1_000,
+  }), /does not match its raw on-chain component/);
+  assert.throws(() => estimateStonV1FeeApr({
+    poolId: "canonical-pool-1",
+    pool: { ...pool, token0WalletAudit: { ...pool.token0WalletAudit, balanceRaw: "1000000001" } },
+    valuation, volume, maxTimestampSkewMs: 1_000,
+  }), /wallet audit and reserve reconciliation/);
+  assert.throws(() => estimateStonV1FeeApr({
+    poolId: "canonical-pool-1",
+    pool: { ...pool, token1BalanceReconciliation: { ...pool.token1BalanceReconciliation, expectedWalletBalanceRaw: "200000001" } },
+    valuation, volume, maxTimestampSkewMs: 1_000,
+  }), /wallet balance does not reconcile/);
+});
+
+test("rejects internally inconsistent volume consensus before annualization", () => {
+  assert.throws(() => estimateStonV1FeeApr({
+    poolId: "canonical-pool-1", pool, valuation,
+    volume: { ...volume, sourceCount: 4 }, maxTimestampSkewMs: 1_000,
+  }), /internally consistent/);
+});
