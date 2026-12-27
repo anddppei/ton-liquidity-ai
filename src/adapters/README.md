@@ -173,7 +173,7 @@ These checks reduce local corruption and lifecycle races; they do not provide di
 
 
 
-The observation boundary also performs a preflight repository-pool identity check before append, preventing accidental reuse of a repository already populated for another pool. This check is diagnostic; concurrent append ordering and transition validation must still be enforced atomically by the repository. Accepted transitions now expose `sequenceGap` and `skippedMasterchainBlocks` so callers cannot mistake a forward seqno jump for uninterrupted observation coverage.
+The observation boundary also performs a preflight repository-pool identity check before append, preventing accidental reuse of a repository already populated for another pool. This check is diagnostic; concurrent append ordering and transition validation must still be enforced atomically by the repository. Accepted results expose `sequenceGap`, `seqnoDelta`, and `elapsedMs` from the repository's committed transition. The first observation reports null transition metrics rather than inventing a previous seqno. A forward seqno jump is persisted but explicitly surfaced as a coverage gap; it is not silently treated as uninterrupted observation.
 
 
 ### Observation-loop repository isolation guard
