@@ -24,7 +24,7 @@ export function isIsoTimestamp(value: string): boolean {
   monthEnd.setUTCHours(0, 0, 0, 0);
   const daysInMonth = monthEnd.getUTCDate();
   if (day > daysInMonth) return false;
-  if (zone !== "Z") {
+  if (zone !== undefined && zone !== "Z") {
     const offsetHour = Number(zone.slice(1, 3));
     const offsetMinute = Number(zone.slice(4, 6));
     if (offsetHour > 23 || offsetMinute > 59) return false;
