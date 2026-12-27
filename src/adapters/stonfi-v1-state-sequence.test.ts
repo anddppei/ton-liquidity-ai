@@ -164,3 +164,17 @@ test("validates a standalone first snapshot and checks fee encoding", () => {
     protocolFeeRaw: "10001",
   })), /exceeds the 10,000 fee divider/);
 });
+
+test("bounds raw reserves and wallet balances before BigInt accounting", () => {
+  const above256Bits = (1n << 256n).toString();
+  assert.throws(() => validateStonV1StateSnapshot(state({
+    reserve0Raw: above256Bits,
+  })), /256-bit raw amount limit/);
+  assert.throws(() => validateStonV1StateSnapshot(state({
+    reserve1Raw: "9".repeat(10_000),
+  })), /bounded positive atomic integer/);
+  assert.throws(() => validateStonV1StateSnapshot(state({
+    token0WalletAudit: { ...state().token0WalletAudit, balanceRaw: above256Bits },
+  })), /256-bit raw amount limit/);
+});
+
