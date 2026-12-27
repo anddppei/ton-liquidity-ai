@@ -195,7 +195,7 @@ export function estimateFeeAprFromVolume(input: {
   if (Math.abs(valuationTime - volumeEnd) > input.maxTimestampSkewMs) {
     throw new Error("TVL valuation and 24-hour volume window are not time-aligned");
   }
-  if (volumeEnd <= volumeStart || volume.volume24hUsd < 0) {
+  if (volumeEnd <= volumeStart || input.volume.volume24hUsd < 0) {
     throw new Error("Volume consensus window or amount is invalid");
   }
   const annualizedFeeRevenueUsd = input.volume.volume24hUsd * input.lpFeeRate * 365;
