@@ -72,11 +72,16 @@ function parseBlockId(value: unknown): StonV1ExecutionBlock {
 }
 
 function parseInteger(value: string, name: string): string {
-  if (!/^(?:0x[0-9a-f]+|\d+)$/i.test(value)) {
+  if (!/^(?:0x[0-9a-f]+|\\d+)$/i.test(value)) {
     throw new Error(`TON Center stack ${name} is not an integer`);
   }
+  // TVM integers are signed 257-bit values. Bound text before BigInt parsing.
+  const digits = /^0x/i.test(value) ? value.length - 2 : value.length;
+  if (digits > 78) throw new Error(`TON Center stack ${name} exceeds the TVM integer range`);
   const parsed = BigInt(value);
-  if (parsed < 0n) throw new Error(`TON Center stack ${name} must not be negative`);
+  if (parsed < 0n || parsed >= (1n << 257n)) {
+    throw new Error(`TON Center stack ${name} exceeds the non-negative TVM integer range`);
+  }
   return parsed.toString();
 }
 
