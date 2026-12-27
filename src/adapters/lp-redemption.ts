@@ -93,7 +93,7 @@ export function assessLpRedemption(
       throw new RangeError(`${name} must not be empty`);
     }
   }
-  if (observation.dex === "unknown") throw new RangeError("unknown DEX cannot provide a verified redemption");
+  if (!["stonfi", "dedust", "tonco"].includes(observation.dex)) throw new RangeError("unknown DEX cannot provide a verified redemption");
   if (observation.dex !== expected.dex || observation.poolId !== expected.poolId
     || observation.token0 !== expected.token0 || observation.token1 !== expected.token1) {
     throw new RangeError("Redemption identity does not match the expected DEX pool and token order");
