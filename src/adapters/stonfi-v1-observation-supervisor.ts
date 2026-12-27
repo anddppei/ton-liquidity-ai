@@ -109,9 +109,17 @@ export class StonV1ObservationSupervisor {
     return this.stopPromise;
   }
 
+  private readClock(): number | null {
+    try {
+      const value = this.now();
+      return Number.isFinite(value) ? value : null;
+    } catch {
+      return null;
+    }
+  }
+
   private async executeCycle(): Promise<StonV1ObservationCycle> {
-    const startedClock = this.now();
-    const startedAtMs = Number.isFinite(startedClock) ? startedClock : null;
+    const startedAtMs = this.readClock();
     let observation: StonV1ObservationResult | null = null;
     let health: StonV1ObservationHealth | null = null;
     let failureCode: StonV1ObservationCycle["failureCode"] = null;
@@ -126,8 +134,8 @@ export class StonV1ObservationSupervisor {
         failureCode = "observation_rejected";
       }
       try {
-        const healthNow = this.now();
-        if (!Number.isFinite(healthNow)) {
+        const healthNow = this.readClock();
+        if (healthNow === null) {
           failureCode ??= "clock_invalid";
         } else {
           health = await this.readHealth(healthNow);
@@ -138,8 +146,7 @@ export class StonV1ObservationSupervisor {
       }
     }
 
-    const completedClock = this.now();
-    const completedAtMs = Number.isFinite(completedClock) ? completedClock : null;
+    const completedAtMs = this.readClock();
     const cycle: StonV1ObservationCycle = {
       startedAtMs,
       completedAtMs,
