@@ -72,7 +72,7 @@ function parseBlockId(value: unknown): StonV1ExecutionBlock {
 }
 
 function parseInteger(value: string, name: string): string {
-  if (!/^(?:0x[0-9a-f]+|\\d+)$/i.test(value)) {
+  if (!/^(?:0x[0-9a-f]+|\d+)$/i.test(value)) {
     throw new Error(`TON Center stack ${name} is not an integer`);
   }
   // TVM integers are signed 257-bit values. Bound text before BigInt parsing.
