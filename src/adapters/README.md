@@ -179,3 +179,8 @@ The observation boundary also performs a preflight repository-pool identity chec
 ### Observation-loop repository isolation guard
 
 `observeStonV1PoolOnce` reads the repository's latest committed state before appending. If the repository already contains a different pool address, the observation is rejected without mutation. A failure to read the repository head also blocks the append. This catches accidental cross-pool wiring at the orchestration boundary; it does not replace the repository's required one-pool-per-instance contract or provide a distributed lock.
+
+
+### STON.fi V1 journal operational diagnostics
+
+The local file journal exposes a read-only `diagnostics` snapshot with lifecycle status (`open/closing/closed/faulted`), retained history count, on-disk journal byte count, configured byte limit, remaining capacity, and latest retained masterchain seqno. It intentionally omits filesystem paths, provider URLs, credentials, and state payloads. Counters are process-local observations of this journal instance; they are not a distributed health check or a replacement for filesystem monitoring and backups. Capacity exhaustion still blocks writes; operators must archive/rotate using a separately verified procedure rather than deleting or truncating an active journal.
