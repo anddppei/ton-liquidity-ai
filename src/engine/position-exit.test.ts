@@ -44,7 +44,7 @@ test("aggregates both redeemed assets into one net position exit estimate", () =
   assert.equal(result.settlementAsset, "USDT");
   assert.equal(result.grossProceedsUsd, token0.quote.grossProceedsUsd + token1.quote.grossProceedsUsd);
   assert.equal(result.slippageCostUsd, token0.quote.slippageCostUsd + token1.quote.slippageCostUsd);
-  assert.equal(result.gasCostUsd, 0.3);
+  assert.ok(Math.abs(result.gasCostUsd! - 0.3) < 1e-12);
   assert.equal(result.totalExitCostUsd, result.slippageCostUsd! + result.gasCostUsd!);
   assert.equal(result.netProceedsUsd, token0.quote.netProceedsUsd + token1.quote.netProceedsUsd);
   assert.equal(result.netPnlUsd, result.netProceedsUsd! - 25);
