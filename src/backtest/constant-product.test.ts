@@ -15,7 +15,7 @@ const bar = {
 
 test("backtest separates LP value from HODL and includes costs", () => {
   const result = backtestConstantProduct(1_000, [bar], 0.2);
-  assert.equal(result.finalIlPercentVsHodl, 20);
+  assert.ok(Math.abs(result.finalIlPercentVsHodl - 20) < 1e-10);
   assert.equal(result.feesEarnedUsd, 3);
   assert.equal(result.rewardsEarnedUsd, 1);
   assert.equal(result.costsUsd, 0.3);
