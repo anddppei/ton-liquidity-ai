@@ -15,6 +15,7 @@
 - Payload size, JSON media type, strict UTF-8/JSON decoding, schema, numeric range, strict calendar-valid ISO timestamps, HTTPS source, and in-memory capacity checks.
 - Ingestion rejects invalid initial timestamps as well as duplicate, out-of-order, and replayed snapshots so delayed provider responses cannot overwrite newer pool state.
 - Snapshot storage enforces key/pool identity and validates positive safe-integer capacity limits before mutation; regression tests cover invalid timestamps, mismatched keys, and invalid limits.
+- The in-memory store retains a bounded chronological snapshot history per pool (default 288 observations), with defensive-copy reads and bounded history queries. This supports local research only and is lost on process restart.
 - Snapshot acceptance is isolated behind a store contract; the in-memory implementation enforces freshness and capacity before mutation, returns defensive copies, and prevents callers from mutating stored state through input/get/list references. Focused tests cover state preservation, mutation isolation, and pool-capacity behavior.
 - Bounded per-pool snapshot history in the in-memory store (default 288 observations); history reads return the newest requested observations in chronological order and defensive copies. Retention is process-local and lost on restart; it is not durable historical storage.
 - Dashboard freshness is calculated from accepted observations at request time, with fresh/stale/mixed/no-data states and oldest/newest timestamps; the Mini App displays the summary.
@@ -23,7 +24,7 @@
 
 ## Not implemented
 - Production-ready DEX ingestion and verified fee/volume semantics for all providers.
-- Durable database and historical snapshot retention.
+- Durable database and durable historical retention across process restarts (current history is bounded but process-local).
 - Walk-forward validation, calibrated future IL forecasts, and strategy training.
 - Position-specific concentrated-liquidity valuation for TONCO.
 - TON Connect proof verification, Telegram bot notifications, and authenticated user sessions.
