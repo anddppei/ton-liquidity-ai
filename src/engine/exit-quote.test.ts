@@ -90,3 +90,17 @@ test("zero-fee quote has no fee impact but retains curve impact", () => {
   assert.ok(Math.abs(quote.curveImpactFraction - 0.00990099009900991) < 1e-12);
   assert.equal(quote.feeImpactFraction, 0);
 });
+
+test("reports deterministic post-swap reserves, invariant growth and execution price", () => {
+  const quote = quoteConstantProductExit(input, policy, 0.1);
+  assert.equal(quote.reserveInAfter, input.reserveIn + input.amountIn);
+  assert.equal(quote.reserveOutAfter, input.reserveOut - quote.amountOut);
+  assert.equal(quote.invariantBefore, input.reserveIn * input.reserveOut);
+  assert.ok(quote.invariantAfter >= quote.invariantBefore);
+  assert.equal(quote.effectiveExecutionPrice, quote.amountOut / input.amountIn);
+  assert.equal(quote.reserveOutDepletionFraction, quote.amountOut / input.reserveOut);
+});
+
+test("rejects arithmetic overflow in the post-swap invariant", () => {
+  assert.throws(() => quoteConstantProductExit({ ...input, reserveIn: Number.MAX_VALUE, reserveOut: 2 }, policy, 0), /invalid result/);
+});
