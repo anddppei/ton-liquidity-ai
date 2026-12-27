@@ -99,6 +99,6 @@ export function acceptSnapshot(
   snapshot: PoolSnapshot,
   store: SnapshotStore,
   maxSnapshots: number,
-): SnapshotAcceptance {
+): Promise<SnapshotAcceptance> {
   return store.accept(snapshot, maxSnapshots);
 }
