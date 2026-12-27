@@ -170,7 +170,7 @@ export function createTonCenterStonV1ReadProvider(
       });
       const contentType = response.headers.get("content-type");
       const mediaType = contentType?.split(";", 1)[0]?.trim().toLowerCase();
-      if (!mediaType || !(mediaType === "application/json" || /^application\/[a-z0-9!#      const declaredLength = response.headers.get("content-length");^_.+-]+\+json$/.test(mediaType))) {
+      if (!mediaType || !(mediaType === "application/json" || /^application\/[a-z0-9!#\$&^_.+~-]+\+json$/.test(mediaType))) {
         await response.body?.cancel();
         throw new Error("TON Center response content-type must be application/json or application/*+json");
       }
