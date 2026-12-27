@@ -43,6 +43,10 @@ test("capital sensitivity blocks every size when the shared history is invalid",
   assert.equal(report.status, "blocked");
   assert.equal(report.blockedScenarios, 2);
   assert.ok(report.scenarios.every((scenario) => scenario.result === null));
+  assert.ok(report.scenarios.every((scenario) =>
+    scenario.allocationAtMinimumTvlPercent === null &&
+    scenario.allocationAtMaximumTvlPercent === null
+  ));
 });
 
 test("capital levels must be positive, strictly increasing and unique", () => {
