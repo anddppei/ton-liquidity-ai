@@ -71,7 +71,7 @@ function parseBlockId(value: unknown): StonV1ExecutionBlock {
 }
 
 function parseInteger(value: string, name: string): string {
-  if (!/^-?(?:0x[0-9a-f]+|\d+)$/i.test(value)) {
+  if (!/^(?:0x[0-9a-f]+|\d+)$/i.test(value)) {
     throw new Error(`TON Center stack ${name} is not an integer`);
   }
   const parsed = BigInt(value);
@@ -156,6 +156,7 @@ export function createTonCenterStonV1ReadProvider(
         headers,
         body: JSON.stringify(body),
         signal: controller.signal,
+        redirect: "error",
       });
       let payload: unknown;
       try {
@@ -223,7 +224,13 @@ export function createTonCenterStonV1ReadProvider(
         seqno: last.seqno as number,
         rootHash: canonicalHash(last.root_hash, "masterchain root_hash"),
       };
+      anchors.delete(anchor.seqno);
       anchors.set(anchor.seqno, anchor);
+      while (anchors.size > 16) {
+        const oldestSeqno = anchors.keys().next().value;
+        if (oldestSeqno === undefined) break;
+        anchors.delete(oldestSeqno);
+      }
       return { ...anchor };
     },
     async getLpWalletAddress(poolAddress, ownerAddress, seqno) {
