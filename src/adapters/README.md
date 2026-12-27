@@ -38,3 +38,18 @@ The provider interface is intentionally explicit: its implementation must actual
 ### TON Center block hash representation
 
 The read-orchestration anchor validator accepts canonical 32-byte root hashes represented as 64-character hex or canonical base64 (as returned in TON Center block identifiers). Comparisons are byte-normalized. A concrete TON Center provider must distinguish the masterchain anchor selected by `seqno` from any shard execution block returned by `runGetMethod`; do not compare unrelated block hashes or claim cryptographic proof based only on matching caller-supplied metadata.
+
+
+## Concrete TON Center API v2 provider for STON.fi V1
+
+`toncenter-stonfi-v1-provider.ts` implements the read-only `StonV1ReadProvider` contract using TON Center API v2 and `@ton/core`:
+- captures `getMasterchainInfo.last.seqno/root_hash`;
+- sends every `runGetMethod` request with that explicit masterchain `seqno`;
+- encodes owner-address slices as BOC and decodes returned TVM address slices;
+- parses `get_jetton_data`, `get_wallet_data`, and `get_expected_liquidity` stack entries with strict type/count checks;
+- rejects non-zero getter exit codes, malformed JSON/stack/block identifiers, non-HTTPS endpoints, redirects, and timed-out calls;
+- sends an optional API key only in the `X-API-Key` header, never in the URL; no retries or stale-data fallback are used.
+
+TON Center's `runGetMethod` response `block_id` is retained as separate execution-block metadata. It may identify a basechain shard block, so it is not compared directly with the masterchain root hash. The requested masterchain seqno is sent to the endpoint and recorded by the adapter, but the response metadata alone is not a cryptographic proof that a provider honored the requested state. Do not describe this integration as trustless proof verification.
+
+The adapter currently exposes a concrete provider for direct read-only use; it is not yet wired into scheduled DEX ingestion, user sessions, dashboard routes, or live LP decisions. STON.fi V1 only. V2-family contracts require separate adapters. It does not submit transactions, sign messages, burn LP tokens, or enable live trading.
