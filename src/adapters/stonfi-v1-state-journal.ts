@@ -23,6 +23,15 @@ export interface StonV1StateJournalOptions {
   maxJournalBytes?: number;
 }
 
+export interface StonV1StateJournalDiagnostics {
+  status: "open" | "closing" | "closed" | "faulted";
+  historySize: number;
+  journalBytes: number;
+  maxJournalBytes: number;
+  remainingJournalBytes: number;
+  latestSeqno: number | null;
+}
+
 const GENESIS_HASH = "0".repeat(64);
 const DEFAULT_MAX_JOURNAL_BYTES = 64 * 1024 * 1024;
 
@@ -105,6 +114,26 @@ export class FileStonV1StateJournal implements StonV1StateRepository {
 
   get size(): number {
     return this.history.size;
+  }
+
+  /** Non-sensitive operational counters; does not expose paths, URLs, or state payloads. */
+  get diagnostics(): StonV1StateJournalDiagnostics {
+    const latest = this.history.latest();
+    const status = this.faulted
+      ? "faulted"
+      : this.closed
+        ? "closed"
+        : this.closing
+          ? "closing"
+          : "open";
+    return {
+      status,
+      historySize: this.history.size,
+      journalBytes: this.bytes,
+      maxJournalBytes: this.maxJournalBytes,
+      remainingJournalBytes: Math.max(0, this.maxJournalBytes - this.bytes),
+      latestSeqno: latest?.masterchainAnchor.seqno ?? null,
+    };
   }
 
   async latest(): Promise<StonV1VerifiedPoolState | undefined> {
