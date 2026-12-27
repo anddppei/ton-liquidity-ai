@@ -1,34 +1,50 @@
 # TON Liquidity AI
 
-TON DEX liquidity research, pool scoring, and paper-position tracking.
+TON DEX liquidity research, pool scoring, historical scenario backtesting, and paper-position tracking.
 
-> **Current release: research bootstrap only.** This repository does not submit transactions, construct wallet messages, custody funds, or enable autonomous execution.
+> **Research bootstrap only.** No transaction execution module exists. The app does not custody funds, construct wallet messages, or enable autonomous execution.
 
-## What exists
-- Typed normalized pool snapshot model.
-- Fee APR screening from observed 24h volume, fee rate, and TVL.
-- Net APR screening with explicit IL/exit-cost deductions.
-- Initial risk scoring and stale-data entry gate.
-- Research signals: `ENTER` / `NO_ACTION`.
-- Paper position ledger interface.
-- HTTP API for health, dashboard, and snapshot ingestion.
-- Historical 50/50 constant-product LP scenario backtester with HODL comparison and explicit cost accounting.
-- Unit tests and GitHub Actions CI.
+## Current capabilities
+- Typed normalized pool snapshot model and strict API input validation.
+- Fee/reward APR screening explicitly labelled **pre-IL APR**.
+- Exact 50/50 constant-product IL scenario calculation from relative price ratio.
+- Historical constant-product LP scenario backtester with HODL comparison, interval fee estimates, realized rewards, and explicit costs.
+- Conservative risk scoring and stale-data checks.
+- Entry signals remain blocked until a validated position-specific IL, gas, slippage, and exit-cost model exists.
+- STON.fi raw pool discovery adapter; normalization requires an explicit fee-unit resolver and provider timestamp.
+- Read-only Telegram Mini App dashboard with TON Connect UI.
+- GitHub Actions typecheck, tests, backend build, and Mini App build.
 
-## Safety defaults
-- `TRADING_MODE=paper` is the only supported mode.
-- No transaction execution module exists.
+## Safety
+- Paper/research mode only. No live order path exists.
 - Never request, store, or transmit seed phrases or private keys.
-- Do not treat APR estimates or signals as guarantees or investment advice.
-- Ingestion can be protected with `INGEST_API_TOKEN`; configure it in the deployment environment, never commit it.
+- TON Connect currently displays the connected public address only; wallet proof verification is not implemented.
+- Production snapshot ingestion fails closed unless `INGEST_API_TOKEN` is configured.
+- Never commit secrets. Set deployment secrets in the hosting provider's environment settings.
+- Do not interpret screening APR or backtest results as guaranteed future returns.
 
-## Quick start
-Requires Node.js 20+.
+## Requirements
+- Node.js 20+
+- npm
 
-Backend API:
+## Run the backend
+```bash
+npm install
+cp .env.example .env
+npm run typecheck
+npm test
+npm run build
+npm run dev
+```
 
-Frontend Mini App (separate Vite app):
+Backend endpoints:
+- `GET /health`
+- `GET /api/dashboard`
+- `POST /api/pools/snapshot`
 
+Set `INGEST_API_TOKEN` in production and send it as a Bearer token when ingesting snapshots. Without a configured token, production ingestion is disabled. The current snapshot store and paper ledger are in-memory and reset on process restart.
+
+## Run the Telegram Mini App locally
 ```bash
 cd web
 npm install
@@ -36,24 +52,12 @@ cp .env.example .env
 npm run dev
 ```
 
-Before deployment, replace the TON Connect manifest placeholders and set `VITE_TONCONNECT_MANIFEST_URL` to the public HTTPS manifest URL. The current UI only displays the connected public address; it does not verify TON Connect proofs or initiate transactions.
+Before deployment, replace the TON Connect manifest placeholders in `web/public/tonconnect-manifest.json` and set `VITE_TONCONNECT_MANIFEST_URL` to its public HTTPS URL. Configure `VITE_API_BASE_URL` when the API is hosted on another origin.
 
-Requires Node.js 20+.
+## Example snapshot
 
-```bash
-npm install
-cp .env.example .env
-npm run typecheck
-npm test
-npm run dev
-```
+Values below are illustrative only, not live pool data.
 
-API:
-- `GET /health`
-- `GET /api/dashboard`
-- `POST /api/pools/snapshot` (Bearer token required when `INGEST_API_TOKEN` is configured)
-
-Example snapshot:
 ```json
 {
   "poolId": "provider-pool-address",
@@ -66,17 +70,15 @@ Example snapshot:
   "rewardApr": 0,
   "volatility30d": 12,
   "observedAt": "2026-12-27T12:00:00.000Z",
-  "source": "verified-provider-adapter"
+  "source": "https://provider.example/pool"
 }
 ```
 
-The example values are illustrative only, not live pool data.
+## Model limitations
+- Pre-IL APR annualizes a single 24h observation and is highly unstable; it is not a forecast.
+- Constant-product IL math is a historical scenario formula, not a future price predictor. It is not valid for stable-swap or concentrated-liquidity positions.
+- The backtester is for 50/50 full-range constant-product pools. It approximates fee share using initial capital divided by interval TVL and requires interval volume plus position-attributable reward/cost inputs.
+- Net LP return remains unavailable until IL, fees/rewards, gas, slippage, and exit costs can be estimated for a specific position and holding horizon.
+- Provider adapters, durable storage, historical market-data collection, walk-forward validation, calibrated IL forecasts, TGCloud deployment, TON Connect proof verification, and security audit remain incomplete.
 
-## Important limitations
-- Snapshots and paper positions currently live in memory and reset on process restart.
-- No verified provider adapter is enabled yet. Unknown or missing data must not be fabricated.
-- The current IL deduction is a rough screening proxy, not a calibrated forecast.
-- One 24h volume observation annualized into APR is highly unstable; production scoring must use historical windows and robust outlier checks.
-- No production authentication, durable database, Telegram Mini App, TON Connect proof verification, or TGCloud deployment is included yet.
-
-See [engineering status](docs/ENGINEERING_STATUS.md) and [data source research](docs/DATA_SOURCES.md).
+See [engineering status](docs/ENGINEERING_STATUS.md) and [DEX data-source research](docs/DATA_SOURCES.md).
