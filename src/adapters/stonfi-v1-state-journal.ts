@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { open, mkdir, readFile, rm } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
+import { TextDecoder } from "node:util";
 import type { StonV1VerifiedPoolState } from "./stonfi-v1-pool-state.js";
 import {
   validateStonV1StateSnapshot,
@@ -23,6 +24,10 @@ export interface StonV1StateJournalOptions {
 
 const GENESIS_HASH = "0".repeat(64);
 const DEFAULT_MAX_JOURNAL_BYTES = 64 * 1024 * 1024;
+
+function cloneState(state: StonV1VerifiedPoolState): StonV1VerifiedPoolState {
+  return JSON.parse(JSON.stringify(state)) as StonV1VerifiedPoolState;
+}
 
 function digest(previousHash: string, state: StonV1VerifiedPoolState): string {
   return createHash("sha256")
@@ -59,6 +64,9 @@ export class FileStonV1StateJournal {
   private lockHandle: Awaited<ReturnType<typeof open>> | undefined;
   private pending: Promise<void> = Promise.resolve();
   private closed = false;
+  private closing = false;
+  private faulted = false;
+  private closePromise: Promise<void> | undefined;
 
   private constructor(filePath: string, options: StonV1StateJournalOptions) {
     this.filePath = resolve(filePath);
@@ -74,7 +82,9 @@ export class FileStonV1StateJournal {
     filePath: string,
     options: StonV1StateJournalOptions = {},
   ): Promise<FileStonV1StateJournal> {
-    if (!filePath.trim()) throw new RangeError("journal path must not be empty");
+    if (typeof filePath !== "string" || !filePath.trim()) {
+      throw new RangeError("journal path must not be empty");
+    }
     const journal = new FileStonV1StateJournal(filePath, options);
     await mkdir(dirname(journal.filePath), { recursive: true });
     try {
@@ -105,17 +115,34 @@ export class FileStonV1StateJournal {
   }
 
   append(state: StonV1VerifiedPoolState): Promise<StonV1StateTransition | undefined> {
+    if (this.closing || this.closed) {
+      return Promise.reject(new Error("STON.fi V1 journal is closing or closed"));
+    }
+    if (this.faulted) {
+      return Promise.reject(new Error("STON.fi V1 journal is faulted; reopen and verify it before writing"));
+    }
+
+    // Snapshot caller-owned input before queueing so mutation after append() cannot
+    // change the state that is validated, hashed, or eventually persisted.
+    let stableState: StonV1VerifiedPoolState;
+    try {
+      stableState = cloneState(state);
+    } catch {
+      return Promise.reject(new TypeError("STON.fi V1 state must be JSON-serializable"));
+    }
+
     const operation = this.pending.then(async () => {
       if (this.closed) throw new Error("STON.fi V1 journal is closed");
+      if (this.faulted) throw new Error("STON.fi V1 journal is faulted; reopen and verify it before writing");
       const previous = this.history.latest();
-      if (previous) validateStonV1StateTransition(previous, state);
-      else validateStonV1StateSnapshot(state);
-      const stored = JSON.parse(JSON.stringify(state)) as StonV1VerifiedPoolState;
-      const nextHash = digest(this.lastHash, stored);
+      if (previous) validateStonV1StateTransition(previous, stableState);
+      else validateStonV1StateSnapshot(stableState);
+
+      const nextHash = digest(this.lastHash, stableState);
       const record: JournalRecord = {
         version: 1,
         previousHash: this.lastHash,
-        state: stored,
+        state: stableState,
         hash: nextHash,
       };
       const line = `${JSON.stringify(record)}\n`;
@@ -123,14 +150,25 @@ export class FileStonV1StateJournal {
       if (this.bytes + lineBytes > this.maxJournalBytes) {
         throw new Error("STON.fi V1 journal capacity reached; rotate/archive it before accepting more states");
       }
-      const handle = await open(this.filePath, "a", 0o600);
+
+      let handle: Awaited<ReturnType<typeof open>> | undefined;
       try {
+        handle = await open(this.filePath, "a", 0o600);
         await handle.writeFile(line, "utf8");
         await handle.sync();
-      } finally {
         await handle.close();
+        handle = undefined;
+      } catch (error) {
+        this.faulted = true;
+        if (handle) await handle.close().catch(() => undefined);
+        throw new Error("STON.fi V1 journal write/sync failed; instance is faulted and must be reopened for recovery", {
+          cause: error,
+        });
       }
-      const transition = this.history.append(stored);
+
+      // Mutation follows durable append only. The same validated state is passed
+      // to history; this step cannot observe caller-side changes.
+      const transition = this.history.append(stableState);
       this.lastHash = nextHash;
       this.bytes += lineBytes;
       return transition;
@@ -139,11 +177,15 @@ export class FileStonV1StateJournal {
     return operation;
   }
 
-  async close(): Promise<void> {
-    await this.pending;
-    if (this.closed) return;
-    this.closed = true;
-    await this.releaseLock();
+  close(): Promise<void> {
+    if (this.closePromise) return this.closePromise;
+    this.closing = true;
+    this.closePromise = (async () => {
+      await this.pending;
+      this.closed = true;
+      await this.releaseLock();
+    })();
+    return this.closePromise;
   }
 
   private async load(): Promise<void> {
@@ -159,7 +201,13 @@ export class FileStonV1StateJournal {
     }
     this.bytes = raw.byteLength;
     if (raw.byteLength === 0) return;
-    const text = raw.toString("utf8");
+
+    let text: string;
+    try {
+      text = new TextDecoder("utf-8", { fatal: true }).decode(raw);
+    } catch {
+      throw new Error("STON.fi V1 journal contains invalid UTF-8; refusing recovery");
+    }
     if (!text.endsWith("\n")) {
       throw new Error("STON.fi V1 journal has a truncated final record; refusing recovery");
     }
