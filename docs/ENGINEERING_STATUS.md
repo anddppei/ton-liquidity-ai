@@ -122,3 +122,7 @@ This is raw on-chain state, not a complete market snapshot. It does not infer to
 Added `readVerifiedStonV1PoolState` to the STON.fi V1 read-only pool-state adapter. After reading `get_pool_data`, it reads `get_wallet_data` for each token wallet at the same captured masterchain seqno. The result is accepted only if each wallet address matches the pool getter, each wallet owner is the pool contract, and each jetton master matches the explicitly configured expected token master in exact token order. Wallet balances must be positive; any anchor mismatch or identity mismatch fails closed.
 
 This validates provider-reported on-chain getter structure only. It does not authenticate the RPC provider, verify state proofs, establish that a configured master is an economically legitimate token, retrieve token metadata decimals, or provide USD valuation/TVL/volume. No trading signal or transaction path is enabled.
+
+
+### TON Center response resource limits
+The concrete read-only TON Center provider now enforces a configurable response-body cap (default 1 MiB, allowed 1 KiB–16 MiB), checks both `Content-Length` and streamed bytes, and requires strict UTF-8 before JSON parsing. Oversized or malformed responses fail closed. This bounds response-memory use but does not authenticate the RPC provider or verify state proofs.
