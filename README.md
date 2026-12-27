@@ -53,7 +53,7 @@ cp .env.example .env
 npm run dev
 ```
 
-Before deployment, replace the TON Connect manifest placeholders in `web/public/tonconnect-manifest.json` and set `VITE_TONCONNECT_MANIFEST_URL` to its public HTTPS URL. Configure `VITE_API_BASE_URL` when the API is hosted on another origin.
+Before deployment, replace the TON Connect manifest placeholders in `web/public/tonconnect-manifest.json` and set `VITE_TONCONNECT_MANIFEST_URL` to its public HTTPS URL. If the API is hosted on another origin, set `VITE_API_BASE_URL` in the Mini App and add that exact frontend origin to the backend `CORS_ORIGIN` allowlist.
 
 ## Example snapshot
 
