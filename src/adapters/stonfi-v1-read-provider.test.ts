@@ -161,3 +161,41 @@ test("propagates provider failures without falling back to fabricated values", a
   });
   await assert.rejects(readStonV1Redemption({ ...input, provider: failing }), /RPC unavailable/);
 });
+
+test("accepts canonical TON base64 root hashes and compares by hash bytes", async () => {
+  const hexRoot = "ab".repeat(32);
+  const base64Root = Buffer.from(hexRoot, "hex").toString("base64");
+  const mixedEncoding = provider({
+    getMasterchainAnchor: async () => ({ seqno: anchor.seqno, rootHash: hexRoot }),
+    getLpWalletAddress: async () => ({
+      anchor: { seqno: anchor.seqno, rootHash: base64Root },
+      value: "EQLpWallet",
+    }),
+    getLpMinterData: async () => ({
+      anchor: { seqno: anchor.seqno, rootHash: base64Root },
+      value: { totalSupplyRaw: "10000000000" },
+    }),
+    getLpWalletData: async () => ({
+      anchor: { seqno: anchor.seqno, rootHash: base64Root },
+      value: {
+        walletAddress: "EQLpWallet",
+        ownerAddress: "EQOwner",
+        jettonMasterAddress: "EQPool",
+        balanceRaw: "5000000000",
+      },
+    }),
+    getExpectedLiquidity: async () => ({
+      anchor: { seqno: anchor.seqno, rootHash: base64Root },
+      value: { amount0Raw: "1234500000", amount1Raw: "987654" },
+    }),
+  });
+  const result = await readStonV1Redemption({ ...input, provider: mixedEncoding });
+  assert.equal(result.lpTokenAmount, 2.5);
+});
+
+test("rejects malformed or non-canonical base64 root hashes", async () => {
+  const malformed = provider({
+    getMasterchainAnchor: async () => ({ seqno: anchor.seqno, rootHash: "A".repeat(43) }),
+  });
+  await assert.rejects(readStonV1Redemption({ ...input, provider: malformed }), /canonical base64|32-byte/);
+});
