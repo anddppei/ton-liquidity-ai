@@ -104,7 +104,12 @@ export class PostgresStonV1StateRepository implements StonV1StateRepository {
         );
         if (existing.rows[0]) {
           const existingState = decodeState(existing.rows[0].state);
-          if (isDeepStrictEqual(existingState, state)) return undefined;
+          if (isDeepStrictEqual(existingState, state)) {
+            // End the read-only retry transaction before releasing its client.
+            await client.query("COMMIT");
+            inTransaction = false;
+            return undefined;
+          }
           throw new Error("conflicting STON.fi V1 observation for existing masterchain seqno");
         }
 
