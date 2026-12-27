@@ -75,6 +75,7 @@ export function backtestConstantProduct(
       if (!Number.isFinite(value) || value < 0) throw new Error(`${name} must be finite and non-negative`);
     }
     if (bar.tvlUsd === 0) throw new Error("tvlUsd must be greater than zero");
+    if (initialCapitalUsd > bar.tvlUsd) throw new Error("initial capital cannot exceed pool TVL in this simplified model");
     if (!Number.isFinite(bar.feeRate) || bar.feeRate < 0 || bar.feeRate > 0.1) {
       throw new Error("feeRate must be between zero and 0.1");
     }
