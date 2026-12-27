@@ -199,3 +199,24 @@ test("rejects malformed or non-canonical base64 root hashes", async () => {
   });
   await assert.rejects(readStonV1Redemption({ ...input, provider: malformed }), /canonical base64|32-byte/);
 });
+
+test("rejects oversized LP redemption amounts before calling the provider", async () => {
+  let called = false;
+  const instrumented = provider({
+    getMasterchainAnchor: async () => {
+      called = true;
+      return { ...anchor };
+    },
+  });
+  const above256Bits = (1n << 256n).toString();
+  await assert.rejects(
+    readStonV1Redemption({ ...input, provider: instrumented, lpTokenAmountRaw: above256Bits }),
+    /256-bit raw amount limit/,
+  );
+  await assert.rejects(
+    readStonV1Redemption({ ...input, provider: instrumented, lpTokenAmountRaw: "9".repeat(10_000) }),
+    /bounded positive atomic integer/,
+  );
+  assert.equal(called, false);
+});
+
