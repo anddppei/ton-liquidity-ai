@@ -59,3 +59,29 @@ test("capital sensitivity rejects empty history and invalid exit costs", () => {
   assert.throws(() => analyzeConstantProductCapitalSensitivity([], [100]), /historical bar/);
   assert.throws(() => analyzeConstantProductCapitalSensitivity([bar], [100], -1), /non-negative/);
 });
+
+test("configurable TVL share policy blocks sizes above the conservative ceiling", () => {
+  const report = analyzeConstantProductCapitalSensitivity(
+    [
+      { ...bar, timestamp: "2026-01-01T00:00:00.000Z", tvlUsd: 20_000 },
+      { ...bar, timestamp: "2026-01-02T00:00:00.000Z", tvlUsd: 10_000 },
+    ],
+    [400, 600, 1_000],
+    0,
+    { maxTvlShareFraction: 0.05 },
+  );
+  assert.equal(report.status, "partially_blocked");
+  assert.equal(report.maxTvlShareFraction, 0.05);
+  assert.equal(report.maxAllowedCapitalUsd, 500);
+  assert.deepEqual(report.scenarios.map((scenario) => scenario.status), ["ready", "blocked", "blocked"]);
+  assert.match(report.scenarios[1]!.blockingReason!, /configured TVL share limit/);
+});
+
+test("TVL share policy must be within (0, 1]", () => {
+  assert.throws(() => analyzeConstantProductCapitalSensitivity([bar], [100], 0, {
+    maxTvlShareFraction: 0,
+  }), /maxTvlShareFraction/);
+  assert.throws(() => analyzeConstantProductCapitalSensitivity([bar], [100], 0, {
+    maxTvlShareFraction: 1.1,
+  }), /maxTvlShareFraction/);
+});
