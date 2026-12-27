@@ -6,7 +6,8 @@
 - Exact 50/50 constant-product IL scenario formula from relative price ratio, with unit tests.
 - Historical constant-product scenario backtester comparing LP value against HODL, with interval fee accrual, realized rewards, gas/other costs, exit costs, and input validation.
 - Walk-forward regime performance attribution with fold-level drawdown, interval PnL dispersion, positive-interval rates, regime-conditional fold diagnostics, and configurable minimum regime sample thresholds (default 30 test intervals across 3 folds).
-- Trailing-window market-regime diagnostics with separate trend, volatility, and TVL-deterioration axes; timestamp and input validation, configurable thresholds, insufficient-history state, and tests for future-data leakage. These deterministic heuristics are diagnostic only, not ML or trading signals.\n- Generic expanding-window walk-forward fold builder with strictly chronological train/test separation, configurable test step and fold cap, and timestamp/order validation. It is a validation primitive, not a trained or optimized strategy.
+- Trailing-window market-regime diagnostics with separate trend, volatility, and TVL-deterioration axes; timestamp and input validation, configurable thresholds, insufficient-history state, and tests for future-data leakage. These deterministic heuristics are diagnostic only, not ML or trading signals.
+- Generic expanding-window walk-forward fold builder with strictly chronological train/test separation, configurable test step and fold cap, and timestamp/order validation. It is a validation primitive, not a trained or optimized strategy.
 - Constant-product historical data-quality gate checks timezone-qualified timestamps, chronological ordering, price/value/fee ranges, positive TVL, allocation-versus-TVL limits, configurable minimum history, and optional interval-gap warnings; blocking errors stop the backtest without silently repairing data.
 - Entry gate unconditionally blocks ENTER signals until position-specific IL, gas, slippage, and exit-cost models are validated.
 - Explicit pool-curve classification (constant product, stable swap, weighted variants, concentrated, unknown); risk scoring for stale/future data, TVL, volume, volatility, and unverified curve/source.
@@ -23,6 +24,7 @@
 - Bounded per-pool snapshot history in the in-memory store (default 288 observations); history reads return the newest requested observations in chronological order and defensive copies. Retention is process-local and lost on restart; it is not durable historical storage.
 - Dashboard freshness is calculated from accepted observations at request time, with fresh/stale/mixed/no-data states and oldest/newest timestamps; the Mini App displays the summary.
 - Read-only Telegram Mini App dashboard with TON Connect UI; wallet proof verification is not implemented.
+- Structural LP redemption observation gate with exact DEX/pool/token identity, normalized LP-supply share, freshness and HTTPS source checks; wired into whole-position exit assessment.
 - GitHub Actions workflow for backend tests/typecheck/build and Mini App build.
 
 ## Not implemented
@@ -60,3 +62,10 @@ This is a swap-only research quote, not an LP redemption calculator or executabl
 Added `src/engine/position-exit.ts` with tests. It combines the token0 and token1 swap quotes after a verified DEX-specific adapter supplies exact normalized redemption quantities. The aggregation requires both legs to settle into the same asset, checks exact quote/input amount correspondence and quote accounting consistency, and reports spot-marked gross proceeds, slippage, gas, total exit costs, net proceeds, and net PnL/return versus an explicit USD cost basis. Either blocked leg blocks the complete estimate and returns null PnL fields.
 
 The helper deliberately does not calculate LP redemption or infer LP-token balances from generic pool reserves. DEX-specific redemption semantics, token decimals, route construction, and transaction-level execution still require verified adapters. Gas estimates must not be double-counted when both legs are part of one transaction. This is a research-only accounting layer and does not change paper-only mode or the ENTER gate.
+
+
+## LP redemption observation boundary
+
+Added `src/adapters/lp-redemption.ts` with focused tests. The validator binds a redemption observation to the expected DEX, pool ID, and exact token order; validates positive normalized LP supply/redemption amounts; computes the LP-supply share; and blocks stale/future or oversized observations. It is connected to `assessPositionExitFromRedemption`, which will not aggregate either swap leg when redemption is blocked.
+
+This is a structural and freshness gate, not provider authentication or proof of an executable/on-chain redemption. Redemption quantities must still come from a DEX-specific quote/decoder whose semantics are independently verified. The module deliberately does not derive token outputs from generic reserves or assume universal LP redemption math. No DEX redemption endpoint is currently wired to it.
