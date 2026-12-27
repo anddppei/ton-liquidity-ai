@@ -14,7 +14,7 @@
 - Verified live DEX adapters and provider schema validation.
 - Persistent database implementation (the current ledger and snapshots are in-memory and reset on restart).
 - Historical data ingestion, backtesting, model training, and calibrated IL model.
-- Telegram Mini App frontend, TON Connect proof verification, bot notifications.
+- Telegram Mini App frontend with read-only dashboard and TON Connect public-address display; TON Connect proof verification and bot notifications are not implemented.
 - TGCloud deployment and platform-specific database/scheduler integration.
 - Production authentication, rate limiting, observability, and security review.
 
