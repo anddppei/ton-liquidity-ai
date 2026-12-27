@@ -5,7 +5,7 @@ import type { PoolSnapshot } from "./domain/types.js";
 import { assessPool } from "./engine/decision.js";
 import { MemoryPaperLedger } from "./paper/ledger.js";
 import { isSnapshot } from "./server/validation.js";
-import { isNewerSnapshot } from "./server/ingestion.js";
+import { acceptSnapshot, InMemorySnapshotStore } from "./server/snapshot-store.js";
 
 const port = Number(process.env.PORT ?? 8787);
 if (!Number.isInteger(port) || port < 1 || port > 65_535) throw new Error("PORT must be an integer between 1 and 65535");
@@ -16,7 +16,7 @@ if (process.env.NODE_ENV === "production" && (process.env.INGEST_API_TOKEN ?? ""
   throw new Error("Production requires a randomly generated INGEST_API_TOKEN of at least 32 characters");
 }
 const ledger = new MemoryPaperLedger();
-const snapshots = new Map<string, PoolSnapshot>();
+const snapshots = new InMemorySnapshotStore();
 const decisions = new Map<string, ReturnType<typeof assessPool>>();
 const MAX_SNAPSHOTS = 2_000;
 const allowedOrigins = (process.env.CORS_ORIGIN ?? "").split(",").map((origin) => origin.trim()).filter(Boolean);
@@ -74,15 +74,14 @@ const server = createServer(async (req, res) => {
       }
       const body = await readJson(req);
       if (!isSnapshot(body)) return send(res, 400, { error: "Invalid pool snapshot schema or untrusted source metadata" });
-      if (!snapshots.has(body.poolId) && snapshots.size >= MAX_SNAPSHOTS) {
-        return send(res, 429, { error: "Snapshot capacity reached; retention/DB storage must be configured" });
-      }
-      const previous = snapshots.get(body.poolId);
-      if (!isNewerSnapshot(body.observedAt, previous?.observedAt)) {
+      const acceptance = acceptSnapshot(body, snapshots, MAX_SNAPSHOTS);
+      if (!acceptance.accepted) {
+        if (acceptance.reason === "capacity") {
+          return send(res, 429, { error: "Snapshot capacity reached; retention/DB storage must be configured" });
+        }
         return send(res, 409, { error: "Snapshot is not newer than the latest accepted observation" });
       }
       const assessment = assessPool(body);
-      snapshots.set(body.poolId, body);
       decisions.set(body.poolId, assessment);
       return send(res, 202, { accepted: true, assessment });
     }
