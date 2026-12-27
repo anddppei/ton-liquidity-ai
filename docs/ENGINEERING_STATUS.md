@@ -159,3 +159,10 @@ The gate only assesses already retrieved and normalized observations. It does no
 Added `src/adapters/stonfi-v1-valuation.ts` with tests. It requires the already reconciled STON.fi V1 pool state, trusted metadata assessments for both exact Jetton masters, and independent price consensus for both tokens. It checks token order/identity and a bounded timestamp skew across pool state, metadata, and all price observations, converts atomic reserves with the exact decimal-string helper, then calculates reserve TVL from USD prices.
 
 Only AMM reserves are valued; separately collected protocol fees are excluded from LP reserve TVL. The output deliberately is not a generic `PoolSnapshot`: 24h volume, rewards, APR and trading signal remain absent until separately validated sources are integrated. Final USD arithmetic uses finite JavaScript numbers, while token amounts remain exact decimal strings. This does not authenticate RPC or price providers and does not change paper-only mode or ENTER restrictions.
+
+
+### Independent pool-volume consensus and fee APR screening
+
+Added `src/adapters/pool-volume.ts` with tests. The volume gate requires the exact DEX/pool identity, allowlisted source IDs, unique provider groups, HTTPS provenance, valid timestamps, a trailing 24-hour window, freshness, and bounded disagreement. The median is used only after all source checks pass.
+
+The same module adds a fee APR screening calculation from consensus 24h USD volume, the LP-distributed fee fraction only, and verified TVL whose valuation timestamp aligns with the volume window end. It annualizes one day's fees by 365 and explicitly excludes IL, rewards, compounding, gas, slippage and exit costs. This is not net APR, a forecast, or an actionable signal. Source independence is not cryptographically established; the trust registry must map independent upstreams correctly.
