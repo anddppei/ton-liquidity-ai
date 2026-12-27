@@ -26,7 +26,7 @@ function errorMessage(error: unknown): string {
  * Performs one read-verify-persist cycle for a single configured STON.fi V1
  * pool. It never turns a provider or repository error into an accepted state.
  *
- * The repository must be scoped to this same pool. Its append implementation
+ * The repository must be scoped to this same pool. The latest committed state is checked before append to catch accidental cross-pool wiring. Its append implementation
  * remains responsible for first-snapshot and forward-sequence validation.
  * This function is a one-shot orchestration primitive, not a scheduler, live
  * market-data feed, TON state-proof verifier, or trading authorization.
@@ -53,6 +53,14 @@ export async function observeStonV1PoolOnce(input: {
   }
 
   try {
+    const latest = await input.repository.latest();
+    if (latest && latest.poolAddress !== state.poolAddress) {
+      return {
+        accepted: false,
+        stage: "persist",
+        reason: "Repository already contains observations for a different pool address",
+      };
+    }
     const transition = await input.repository.append(state);
     return {
       accepted: true,
