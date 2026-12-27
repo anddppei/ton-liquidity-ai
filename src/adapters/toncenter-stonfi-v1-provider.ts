@@ -276,7 +276,7 @@ export function createTonCenterStonV1ReadProvider(
         amount0Raw: readNumber(entries[0], "expected token0 amount"),
         amount1Raw: readNumber(entries[1], "expected token1 amount"),
       };
-      return { value, executionBlock };
+      return pinned(value, anchorFor(seqno), executionBlock);
     },
   };
 }
