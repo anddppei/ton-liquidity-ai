@@ -103,3 +103,16 @@ Every scenario must provide:
 These factors are deliberately explicit and independent. A price-ratio shock alone does not determine the USD value of the two-token HODL basket, so the caller must supply both price-ratio and HODL-value assumptions. Do not treat illustrative factors as observed market history, probabilities, forecasts, or calibrated stress magnitudes.
 
 The scenario engine does not mutate source bars, invent observations, interpolate missing data, or bypass the canonical data-quality checks. A stressed TVL below the simulated capital allocation, an invalid shocked fee rate, or any other invalid stressed input blocks the scenario. The extra exit cost is only a transparent scalar proxy; it is not a transaction-level slippage, depth, gas, or exit-liquidity model. Do not use this tool as a live signal or as evidence that an LP position can be exited at the modeled price.
+
+
+## Constant-product exit quote and liquidity gate
+
+`quoteConstantProductExit` provides a research-only swap quote for a specified token amount expected after LP redemption. It uses the constant-product reserve equation and reports:
+- output amount at the reserve-ratio spot price and estimated AMM output;
+- input-side swap fee, curve-only impact, fee impact, and total output shortfall separately;
+- reserve-share usage, USD slippage proxy, explicitly supplied gas cost, estimated total exit cost, and net output value after gas;
+- separate freshness checks for pool reserves and the output-token USD price.
+
+Both source URLs must be HTTPS, timestamps must be timezone-qualified, and policy limits for quote age, price age, reserve share, and total price impact are explicit. A quote may return arithmetic estimates with `status: "blocked"`; callers must not treat a blocked quote as executable. Stale data, excessive reserve share, excessive impact, or gas consuming all output value adds a blocking reason.
+
+The caller must supply the exact normalized token amount expected from LP redemption, reserves in matching token units, and a compatible external USD price observation. This function does not calculate LP-token redemption, token decimals, multi-hop routing, network-specific gas, transaction success, or guaranteed execution. The USD slippage proxy values the spot-versus-quoted output difference at the supplied output-token price; it is not an oracle guarantee. This quote is not yet wired to live DEX ingestion and cannot unblock the ENTER gate.
