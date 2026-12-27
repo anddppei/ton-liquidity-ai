@@ -253,3 +253,59 @@ test("reports non-sensitive journal health and capacity before and after recover
   assert.equal(recovered.diagnostics.journalBytes, afterAppend.journalBytes);
   await recovered.close();
 });
+
+
+test("atomically compacts to the retained window and reopens with a valid new hash chain", async (t) => {
+  const { path } = await fixture(t);
+  const journal = await FileStonV1StateJournal.open(path, { historyLimit: 2 });
+  await journal.append(state(100, 0, "a"));
+  await journal.append(state(101, 1, "b"));
+  await journal.append(state(102, 2, "c"));
+  const beforeBytes = journal.diagnostics.journalBytes;
+
+  const compacted = await journal.compact();
+  assert.equal(compacted.recordsWritten, 2);
+  assert.equal(compacted.bytesWritten, journal.diagnostics.journalBytes);
+  assert.ok(compacted.bytesWritten < beforeBytes);
+  assert.deepEqual((await journal.list()).map((entry) => entry.masterchainAnchor.seqno), [101, 102]);
+  await journal.close();
+
+  const reopened = await FileStonV1StateJournal.open(path, { historyLimit: 2 });
+  assert.deepEqual((await reopened.list()).map((entry) => entry.masterchainAnchor.seqno), [101, 102]);
+  await reopened.append(state(103, 3, "d"));
+  assert.equal((await reopened.latest())?.masterchainAnchor.seqno, 103);
+  await reopened.close();
+});
+
+test("serializes compaction with appends accepted before and after it", async (t) => {
+  const { path } = await fixture(t);
+  const journal = await FileStonV1StateJournal.open(path, { historyLimit: 3 });
+  const first = journal.append(state(100, 0, "a"));
+  const compact = journal.compact();
+  const second = journal.append(state(101, 1, "b"));
+  await first;
+  const compacted = await compact;
+  await second;
+  assert.equal(compacted.recordsWritten, 1);
+  assert.deepEqual((await journal.list()).map((entry) => entry.masterchainAnchor.seqno), [100, 101]);
+  await journal.close();
+
+  const reopened = await FileStonV1StateJournal.open(path, { historyLimit: 3 });
+  assert.deepEqual((await reopened.list()).map((entry) => entry.masterchainAnchor.seqno), [100, 101]);
+  await reopened.close();
+});
+
+test("compaction rejects a replacement that would exceed configured capacity", async (t) => {
+  const { path } = await fixture(t);
+  const journal = await FileStonV1StateJournal.open(path, { historyLimit: 2, maxJournalBytes: 10_000 });
+  await journal.append(state(100, 0, "a"));
+  await journal.append(state(101, 1, "b"));
+  const before = await readFile(path, "utf8");
+  // The method is exercised against a smaller per-instance limit by creating a
+  // second journal only after the original has released its writer lock.
+  await journal.close();
+  const constrained = await FileStonV1StateJournal.open(path, { historyLimit: 2, maxJournalBytes: 20 });
+  await assert.rejects(constrained.compact(), /exceeds configured maximum size/);
+  assert.equal(await readFile(path, "utf8"), before);
+  await constrained.close();
+});
