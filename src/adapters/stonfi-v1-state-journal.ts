@@ -281,6 +281,76 @@ export class FileStonV1StateJournal implements StonV1StateRepository {
     return operation;
   }
 
+  /**
+   * Atomically compacts the append-only file to the currently retained,
+   * already-validated history window. A fresh hash chain is written to a
+   * same-directory temporary file, fsynced, atomically renamed, then the
+   * directory entry is fsynced. Any uncertain filesystem failure faults this
+   * instance; reopen and verify before further writes.
+   */
+  compact(): Promise<void> {
+    if (this.closing || this.closed) {
+      return Promise.reject(new Error("STON.fi V1 journal is closing or closed"));
+    }
+    if (this.faulted) {
+      return Promise.reject(new Error("STON.fi V1 journal is faulted; reopen and verify it before compacting"));
+    }
+
+    const operation = this.pending.then(async () => {
+      if (this.closing || this.closed) throw new Error("STON.fi V1 journal is closing or closed");
+      if (this.faulted) throw new Error("STON.fi V1 journal is faulted; reopen and verify it before compacting");
+
+      const retained = this.history.list();
+      let previousHash = GENESIS_HASH;
+      const lines: string[] = [];
+      for (const state of retained) {
+        const hash = digest(previousHash, state);
+        const record: JournalRecord = { version: 1, previousHash, state, hash };
+        lines.push(JSON.stringify(record));
+        previousHash = hash;
+      }
+      const content = lines.length > 0 ? `${lines.join("\\n")}\\n` : "";
+      const nextBytes = Buffer.byteLength(content, "utf8");
+      if (nextBytes > this.maxJournalBytes) {
+        throw new Error("Retained STON.fi V1 history exceeds configured journal capacity");
+      }
+
+      const temporaryPath = `${this.filePath}.compact-${process.pid}-${randomUUID()}`;
+      let handle: Awaited<ReturnType<typeof open>> | undefined;
+      let renamed = false;
+      try {
+        handle = await open(temporaryPath, "wx", 0o600);
+        await handle.writeFile(content, "utf8");
+        await handle.sync();
+        await handle.close();
+        handle = undefined;
+        await rename(temporaryPath, this.filePath);
+        renamed = true;
+
+        // Persist the directory entry update on POSIX filesystems. On platforms
+        // that cannot open directories for fsync, treat durability as uncertain.
+        const directory = await open(dirname(this.filePath), "r");
+        try {
+          await directory.sync();
+        } finally {
+          await directory.close();
+        }
+
+        this.lastHash = previousHash;
+        this.bytes = nextBytes;
+      } catch (error) {
+        this.faulted = true;
+        if (handle) await handle.close().catch(() => undefined);
+        if (!renamed) await rm(temporaryPath, { force: true }).catch(() => undefined);
+        throw new Error("STON.fi V1 journal compaction failed; instance is faulted and must be reopened for recovery", {
+          cause: error,
+        });
+      }
+    });
+    this.pending = operation.then(() => undefined, () => undefined);
+    return operation;
+  }
+
   close(): Promise<void> {
     if (this.closePromise) return this.closePromise;
     this.closing = true;
