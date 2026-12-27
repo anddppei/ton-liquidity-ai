@@ -115,3 +115,19 @@ test("normalizes equivalent source URL spelling and rejects malformed timestamps
     masterchainAnchor: { seqno: 101, rootHash: "cd".repeat(32) },
   })), /timezone-qualified ISO timestamp/);
 });
+
+
+test("recomputes wallet accounting instead of trusting a matched status flag", () => {
+  const next = {
+    observedAt: "2026-12-27T13:00:01.000Z",
+    masterchainAnchor: { seqno: 101, rootHash: "cd".repeat(32) },
+  };
+  assert.throws(() => validateStonV1StateTransition(state(), state({
+    ...next,
+    token0WalletAudit: { ...state().token0WalletAudit, balanceRaw: "1001" },
+  })), /wallet balance reconciliation is inconsistent/);
+  assert.throws(() => validateStonV1StateTransition(state(), state({
+    ...next,
+    token1WalletAudit: { ...state().token1WalletAudit, ownerAddress: "other-pool" },
+  })), /wallet audit identity does not match/);
+});
