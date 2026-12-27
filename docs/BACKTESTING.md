@@ -125,3 +125,10 @@ The caller must supply the exact normalized token amount expected from LP redemp
 The report adds the two legs' spot-marked gross proceeds, modeled slippage, gas, total exit costs, net proceeds, and net PnL/return versus an explicit USD cost basis. A blocked quote on either leg blocks the entire position estimate and withholds partial PnL. Quote arithmetic is cross-checked before aggregation so inconsistent proceeds/cost fields are rejected.
 
 This is not a universal LP redemption implementation: pool reserve and LP-supply semantics vary by DEX and must be verified by the adapter. The helper does not derive redemption amounts, normalize token decimals, account for multi-hop routes, model price impact across multiple pools, estimate transaction success, or include taxes/financing. The two legs' quote gas inputs must represent the intended total transaction gas allocation; if both swaps occur in one transaction, do not duplicate a shared gas estimate. It remains research-only and does not enable ENTER or live execution.
+
+
+## LP redemption observation validation
+
+The whole-position exit path can now consume a structurally validated redemption observation. The gate requires exact DEX/pool/token-order identity, positive normalized LP token amount and supply, positive normalized amounts returned for both underlying tokens, a timezone-qualified observation timestamp, an HTTPS source identifier, and configured freshness/maximum-position-share limits. A blocked redemption prevents both swap quotes from being aggregated into position PnL.
+
+This gate does not authenticate the provider, verify a transaction, or calculate the DEX redemption amounts. Those values must come from a provider-specific adapter with verified units and semantics. No universal reserve-ratio redemption formula is assumed, and no live redemption endpoint is currently connected.
