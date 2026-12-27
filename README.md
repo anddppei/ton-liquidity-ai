@@ -11,6 +11,7 @@ TON DEX liquidity research, pool scoring, historical scenario backtesting, and p
 - Stable-swap, weighted, concentrated, and unknown curves are excluded from the constant-product strategy path.
 - Historical constant-product LP scenario backtester with HODL comparison, interval fee estimates, realized rewards, and explicit costs.
 - Conservative risk scoring and stale-data checks.
+- Dashboard reports accepted snapshot freshness (fresh/stale/mixed/no data) and observation timestamps.
 - Entry signals remain blocked until a validated position-specific IL, gas, slippage, and exit-cost model exists.
 - STON.fi raw pool discovery adapter; malformed records are rejected, and normalization requires explicit fee-unit, pool-curve, and provider-timestamp resolvers.
 - Read-only Telegram Mini App dashboard with TON Connect UI.
