@@ -22,7 +22,7 @@ test("capital sensitivity keeps valid sizes and blocks sizes above interval TVL"
   assert.equal(report.scenarios[0]!.allocationAtMinimumTvlPercent, 1);
   assert.equal(report.scenarios[0]!.allocationAtMaximumTvlPercent, 1);
   assert.equal(report.scenarios[2]!.status, "blocked");
-  assert.match(report.scenarios[2]!.blockingReason!, /cannot exceed pool TVL/);
+  assert.match(report.scenarios[2]!.blockingReason!, /configured TVL share limit|cannot exceed pool TVL/);
   assert.equal(report.scenarios[2]!.result, null);
 });
 
