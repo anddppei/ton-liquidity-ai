@@ -11,13 +11,14 @@ CREATE TABLE IF NOT EXISTS ston_v1_pool_state_history (
   inserted_at timestamptz NOT NULL DEFAULT clock_timestamp(),
   CONSTRAINT ston_v1_pool_state_history_pk
     PRIMARY KEY (pool_address, masterchain_seqno),
-  CONSTRAINT ston_v1_pool_state_history_payload_identity CHECK (
+  CONSTRAINT ston_v1_pool_state_history_payload_identity CHECK ((
     state ->> 'dex' = 'stonfi'
     AND state ->> 'version' = 'v1'
     AND state ->> 'poolAddress' = pool_address
     AND (state #>> '{masterchainAnchor,seqno}')::bigint = masterchain_seqno
     AND state #>> '{masterchainAnchor,rootHash}' = masterchain_root_hash
-  )
+    AND (state ->> 'observedAt')::timestamptz = observed_at
+  ) IS TRUE)
 );
 
 CREATE INDEX IF NOT EXISTS ston_v1_pool_state_history_recent_idx
