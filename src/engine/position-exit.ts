@@ -55,8 +55,8 @@ function validateLeg(name: string, leg: PositionExitLeg): void {
     slippageCostUsd: leg.quote.slippageCostUsd,
     gasCostUsd: leg.quote.gasCostUsd,
     estimatedExitCostUsd: leg.quote.estimatedExitCostUsd,
-    netProceedsUsd: leg.quote.netProceedsUsd,
   })) nonNegative(`${name}.quote.${field}`, value);
+  if (!Number.isFinite(leg.quote.netProceedsUsd)) throw new RangeError(`${name}.quote.netProceedsUsd must be finite`);
   const expectedExitCost = leg.quote.slippageCostUsd + leg.quote.gasCostUsd;
   const expectedNet = leg.quote.grossProceedsUsd - expectedExitCost;
   const tolerance = 1e-9 * Math.max(1, Math.abs(expectedNet), Math.abs(leg.quote.netProceedsUsd));
