@@ -81,7 +81,7 @@ test("invalid reserves, fees, timestamps, policies and sources are rejected", ()
   assert.throws(() => quoteConstantProductExit(input, policy, -1), /gasCostUsd/);
 });
 
-test("neutral reserve quote has zero curve impact when fee is zero", () => {
+test("zero-fee quote has no fee impact but retains curve impact", () => {
   const quote = quoteConstantProductExit({ ...input, feeRate: 0 }, policy, 0);
   assert.ok(Math.abs(quote.curveImpactFraction - 0.00990099009900991) < 1e-12);
   assert.equal(quote.feeImpactFraction, 0);
