@@ -4,6 +4,7 @@ import { isNewerSnapshot } from "./ingestion.js";
 export interface SnapshotStore {
   readonly size: number;
   get(poolId: string): PoolSnapshot | undefined;
+  list(): PoolSnapshot[];
   set(poolId: string, snapshot: PoolSnapshot): void;
 }
 
@@ -16,6 +17,10 @@ export class InMemorySnapshotStore implements SnapshotStore {
 
   get(poolId: string): PoolSnapshot | undefined {
     return this.snapshots.get(poolId);
+  }
+
+  list(): PoolSnapshot[] {
+    return [...this.snapshots.values()];
   }
 
   set(poolId: string, snapshot: PoolSnapshot): void {
