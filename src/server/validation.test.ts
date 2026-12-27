@@ -30,4 +30,9 @@ test("rejects unsafe source URLs and control characters", () => {
 test("timestamp parser requires an explicit timezone", () => {
   assert.equal(isIsoTimestamp("2026-12-27T12:00:00Z"), true);
   assert.equal(isIsoTimestamp("2026-12-27T12:00:00"), false);
+  assert.equal(isIsoTimestamp("2026-02-30T12:00:00Z"), false);
+  assert.equal(isIsoTimestamp("2026-13-01T12:00:00Z"), false);
+  assert.equal(isIsoTimestamp("2024-02-29T12:00:00Z"), true);
+  assert.equal(isIsoTimestamp("2025-02-29T12:00:00Z"), false);
+  assert.equal(isIsoTimestamp("2026-12-27T25:00:00Z"), false);
 });
