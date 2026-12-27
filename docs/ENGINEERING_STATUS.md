@@ -126,3 +126,7 @@ This validates provider-reported on-chain getter structure only. It does not aut
 
 ### TON Center response resource limits
 The concrete read-only TON Center provider now enforces a configurable response-body cap (default 1 MiB, allowed 1 KiB–16 MiB), checks both `Content-Length` and streamed bytes, and requires strict UTF-8 before JSON parsing. Oversized or malformed responses fail closed. This bounds response-memory use but does not authenticate the RPC provider or verify state proofs.
+
+
+### TON Center TVM integer bounds
+The read-only provider bounds numeric stack parsing before `BigInt` conversion. It accepts non-negative values below `2^256` (the positive range of the signed 257-bit TVM integer representation) and rejects oversized decimal text or values outside that range. Regression tests cover the maximum accepted value, an overlong representation, and the first out-of-range value. This is parser hardening only, not proof verification or market-data validation.
