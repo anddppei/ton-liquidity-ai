@@ -198,3 +198,10 @@ The constant-product backtest now exposes operating costs and one-time exit cost
 ### Chronological dynamic fee-share sensitivity
 
 Added `src/backtest/fee-allocation.ts` with two explicit modes: legacy `fixed_initial_capital` and opt-in `dynamic_marked_equity`. Dynamic mode uses prior-interval marked LP equity (including prior accrued fees/rewards net of costs) as the next interval's fee-share capital; the first interval starts at initial capital, so same-bar end marks cannot leak into fee calculations. Both constant-product backtest and walk-forward regime evaluator use the same allocation helper. Walk-forward fee-share state is calculated chronologically over canonical source history before OOS interval attribution, not reset at fold boundaries. The selected mode is reported in backtest results. Invalid inputs, non-finite arithmetic, or modeled share capital above interval TVL fail closed. Dynamic mode is a sensitivity/reinvestment proxy, not verified LP-token ownership or actual fee compounding; fixed mode remains the default.
+
+
+### Whole-position exit quote integrity checks
+
+Constant-product exit quotes now retain the reserve balances, fee fraction, and output-token USD price used by the calculation. Before combining two legs into a position-level proceeds/PnL estimate, the aggregator independently recomputes the constant-product output, spot output, fee, curve/fee/total impact, reserve share, USD slippage, gross proceeds, and net proceeds from those retained inputs. It rejects mutated or internally inconsistent quote fields and rejects contradictions between a quote's ready/blocked status and its reason list.
+
+This is an arithmetic-integrity check across in-memory adapter boundaries, not provider authentication, state-proof verification, or a guarantee that a quote remains executable. Freshness limits and provenance still originate in the quote creator; callers must not treat a structurally consistent quote as live execution authorization.
