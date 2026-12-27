@@ -42,6 +42,23 @@ function nonNegative(name: string, value: number): void {
   }
 }
 
+function timestamp(name: string, value: string): number {
+  const parsed = Date.parse(value);
+  if (!Number.isFinite(parsed) || !/^\\d{4}-\\d{2}-\\d{2}T.*(?:Z|[+-]\\d{2}:\\d{2})$/.test(value)) {
+    throw new RangeError(name + " must be a timezone-qualified ISO timestamp");
+  }
+  return parsed;
+}
+
+function httpsSource(name: string, value: string): void {
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "https:" || !url.hostname || url.username || url.password) throw new Error();
+  } catch {
+    throw new RangeError(name + " must be a valid HTTPS source URL");
+  }
+}
+
 function approximatelyEqual(actual: number, expected: number): boolean {
   if (!Number.isFinite(actual) || !Number.isFinite(expected)) return false;
   return Math.abs(actual - expected) <= 1e-9 * Math.max(1, Math.abs(actual), Math.abs(expected));
@@ -77,8 +94,25 @@ function validateLeg(name: string, leg: PositionExitLeg): void {
       throw new RangeError(name + ".quote." + field + " must be a fraction between 0 and 1");
     }
   }
-  if (!Number.isFinite(quote.netProceedsUsd) || !Number.isFinite(quote.quoteAgeMs) || !Number.isFinite(quote.priceAgeMs)) {
+  if (!Number.isFinite(quote.netProceedsUsd) || !Number.isFinite(quote.quoteAgeMs) || !Number.isFinite(quote.priceAgeMs)
+    || !Number.isFinite(quote.asOfMs) || !Number.isFinite(quote.maxQuoteAgeMs) || quote.maxQuoteAgeMs <= 0
+    || !Number.isFinite(quote.maxPriceAgeMs) || quote.maxPriceAgeMs <= 0) {
     throw new RangeError(name + " quote contains non-finite accounting or freshness values");
+  }
+  httpsSource(name + ".quote.source", quote.source);
+  httpsSource(name + ".quote.priceSource", quote.priceSource);
+  const observedAtMs = timestamp(name + ".quote.observedAt", quote.observedAt);
+  const priceObservedAtMs = timestamp(name + ".quote.priceObservedAt", quote.priceObservedAt);
+  const expectedQuoteAgeMs = quote.asOfMs - observedAtMs;
+  const expectedPriceAgeMs = quote.asOfMs - priceObservedAtMs;
+  if (!approximatelyEqual(quote.quoteAgeMs, expectedQuoteAgeMs)
+    || !approximatelyEqual(quote.priceAgeMs, expectedPriceAgeMs)) {
+    throw new RangeError(name + " quote freshness ages do not match retained timestamps");
+  }
+  const quoteFreshnessBlocked = expectedQuoteAgeMs < -60_000 || expectedQuoteAgeMs > quote.maxQuoteAgeMs;
+  const priceFreshnessBlocked = expectedPriceAgeMs < -60_000 || expectedPriceAgeMs > quote.maxPriceAgeMs;
+  if ((quoteFreshnessBlocked || priceFreshnessBlocked) && quote.status !== "blocked") {
+    throw new RangeError(name + " quote cannot be ready with stale or future-dated observations");
   }
   if (!Array.isArray(quote.reasons) || quote.reasons.some((reason) => typeof reason !== "string" || !reason.trim())
     || (quote.status !== "ready" && quote.status !== "blocked")
