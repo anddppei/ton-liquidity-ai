@@ -63,11 +63,12 @@ Values below are illustrative only, not live pool data.
 {
   "poolId": "provider-pool-address",
   "dex": "stonfi",
+  "poolCurve": "constant_product",
   "token0": "GRAM",
   "token1": "USDT",
   "tvlUsd": 100000,
   "volume24hUsd": 50000,
-  "feeRate": 0.003,
+  "feeRate": 0.002,
   "rewardApr": 0,
   "volatility30d": 12,
   "observedAt": "2026-12-27T12:00:00.000Z",
