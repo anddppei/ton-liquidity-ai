@@ -117,3 +117,28 @@ test("validates fixed-delay cadence", () => {
     intervalMs: 0, runObservation: async () => accepted, readHealth: async () => health(),
   }), /intervalMs must be a positive safe integer/);
 });
+
+test("diagnostics return defensive nested copies", async () => {
+  const supervisor = new StonV1ObservationSupervisor({
+    intervalMs: 1000, now: () => 100,
+    runObservation: async () => accepted,
+    readHealth: async () => health(),
+  });
+  await supervisor.runCycle();
+  const exposed = supervisor.diagnostics;
+  exposed.lastCycle!.health!.status = "invalid_data";
+  assert.equal(supervisor.diagnostics.lastCycle!.health!.status, "fresh_contiguous");
+});
+
+test("invalid clock is represented without non-finite timestamps", async () => {
+  const supervisor = new StonV1ObservationSupervisor({
+    intervalMs: 1000, now: () => Number.NaN,
+    runObservation: async () => accepted,
+    readHealth: async () => health(),
+  });
+  const cycle = await supervisor.runCycle();
+  assert.equal(cycle.failureCode, "clock_invalid");
+  assert.equal(cycle.startedAtMs, null);
+  assert.equal(cycle.completedAtMs, null);
+  assert.equal(cycle.durationMs, null);
+});
