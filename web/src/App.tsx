@@ -23,7 +23,7 @@ type Dashboard = {
   poolsTracked: number;
   assessments: Assessment[];
   openPaperPositions: Array<{ id: string; poolId: string; entryValueUsd: number; currentValueUsd: number }>;
-  dataFreshness: string;
+  dataFreshness: { status: "no_data" | "fresh" | "stale" | "mixed"; tracked: number; fresh: number; stale: number; newestObservedAt: string | null; oldestObservedAt: string | null };
 };
 
 const API = import.meta.env.VITE_API_BASE_URL ?? "";
@@ -78,6 +78,16 @@ export default function App() {
         <article className="metric"><span>Пулы в анализе</span><strong>{dashboard?.poolsTracked ?? "—"}</strong></article>
         <article className="metric"><span>Открытые Paper LP</span><strong>{dashboard?.openPaperPositions?.length ?? "—"}</strong></article>
         <article className="metric"><span>Кошелёк</span><strong className="wallet">{wallet ? shortId(wallet) : "Не подключён"}</strong></article>
+      </section>
+
+      <section className="panel">
+        <div className="panel-head"><div><div className="eyebrow">DATA QUALITY</div><h2>Свежесть данных</h2></div><span className="tag">{dashboard?.dataFreshness.status ?? "—"}</span></div>
+        <div className="pool-stats">
+          <div><span>Свежие (до 5 мин)</span><b>{dashboard?.dataFreshness.fresh ?? "—"}</b></div>
+          <div><span>Устаревшие</span><b>{dashboard?.dataFreshness.stale ?? "—"}</b></div>
+          <div><span>Всего</span><b>{dashboard?.dataFreshness.tracked ?? "—"}</b></div>
+        </div>
+        <p className="muted">Последнее наблюдение: {dashboard?.dataFreshness.newestObservedAt ? new Date(dashboard.dataFreshness.newestObservedAt).toLocaleString() : "нет данных"}. Свежесть пересчитывается при каждом запросе.</p>
       </section>
 
       <section className="panel">
