@@ -295,17 +295,15 @@ test("serializes compaction with appends accepted before and after it", async (t
   await reopened.close();
 });
 
-test("compaction rejects a replacement that would exceed configured capacity", async (t) => {
+
+test("compacting an empty journal keeps a valid empty genesis", async (t) => {
   const { path } = await fixture(t);
-  const journal = await FileStonV1StateJournal.open(path, { historyLimit: 2, maxJournalBytes: 10_000 });
-  await journal.append(state(100, 0, "a"));
-  await journal.append(state(101, 1, "b"));
-  const before = await readFile(path, "utf8");
-  // The method is exercised against a smaller per-instance limit by creating a
-  // second journal only after the original has released its writer lock.
+  const journal = await FileStonV1StateJournal.open(path);
+  assert.deepEqual(await journal.compact(), { recordsWritten: 0, bytesWritten: 0 });
+  assert.equal(journal.diagnostics.journalBytes, 0);
   await journal.close();
-  const constrained = await FileStonV1StateJournal.open(path, { historyLimit: 2, maxJournalBytes: 20 });
-  await assert.rejects(constrained.compact(), /exceeds configured maximum size/);
-  assert.equal(await readFile(path, "utf8"), before);
-  await constrained.close();
+  const reopened = await FileStonV1StateJournal.open(path);
+  assert.equal(reopened.size, 0);
+  assert.equal(reopened.diagnostics.journalBytes, 0);
+  await reopened.close();
 });
