@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
-import { open, mkdir, readFile, rm } from "node:fs/promises";
+import { open, mkdir, readFile, rename, rm } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
+import { randomUUID } from "node:crypto";
 import { TextDecoder } from "node:util";
 import type { StonV1VerifiedPoolState } from "./stonfi-v1-pool-state.js";
 import {
@@ -202,6 +203,80 @@ export class FileStonV1StateJournal implements StonV1StateRepository {
       this.lastHash = nextHash;
       this.bytes += lineBytes;
       return transition;
+    });
+    this.pending = operation.then(() => undefined, () => undefined);
+    return operation;
+  }
+
+  /**
+   * Atomically compacts the journal to its currently retained, validated window.
+   * The replacement is fully written and fsynced before rename; the parent
+   * directory is fsynced before in-memory chain metadata is advanced. A failure
+   * during/after replacement faults this instance so recovery must replay disk.
+   *
+   * Compaction intentionally starts a new hash-chain genesis at the oldest
+   * retained state. It preserves current bounded history, not pruned history.
+   */
+  compact(): Promise<{ recordsWritten: number; bytesWritten: number }> {
+    if (this.closing || this.closed) {
+      return Promise.reject(new Error("STON.fi V1 journal is closing or closed"));
+    }
+    if (this.faulted) {
+      return Promise.reject(new Error("STON.fi V1 journal is faulted; reopen and verify it before compacting"));
+    }
+
+    const operation = this.pending.then(async () => {
+      if (this.closed || this.closing) throw new Error("STON.fi V1 journal is closing or closed");
+      if (this.faulted) throw new Error("STON.fi V1 journal is faulted; reopen and verify it before compacting");
+
+      const retained = this.history.list();
+      let previousHash = GENESIS_HASH;
+      const lines: string[] = [];
+      for (const state of retained) {
+        const previous = lines.length > 0 ? retained[lines.length - 1] : undefined;
+        if (previous) validateStonV1StateTransition(previous, state);
+        else validateStonV1StateSnapshot(state);
+        const hash = digest(previousHash, state);
+        lines.push(JSON.stringify({ version: 1, previousHash, state, hash } satisfies JournalRecord));
+        previousHash = hash;
+      }
+      const payload = lines.length > 0 ? `${lines.join("\\n")}\\n` : "";
+      const nextBytes = Buffer.byteLength(payload, "utf8");
+      if (nextBytes > this.maxJournalBytes) {
+        throw new Error("STON.fi V1 compacted journal exceeds configured maximum size");
+      }
+
+      const temporaryPath = `${this.filePath}.compact-${process.pid}-${randomUUID()}`;
+      let handle: Awaited<ReturnType<typeof open>> | undefined;
+      let replaced = false;
+      try {
+        handle = await open(temporaryPath, "wx", 0o600);
+        await handle.writeFile(payload, "utf8");
+        await handle.sync();
+        await handle.close();
+        handle = undefined;
+        await rename(temporaryPath, this.filePath);
+        replaced = true;
+        const directoryHandle = await open(dirname(this.filePath), "r");
+        try {
+          await directoryHandle.sync();
+        } finally {
+          await directoryHandle.close();
+        }
+        this.lastHash = previousHash;
+        this.bytes = nextBytes;
+        return { recordsWritten: retained.length, bytesWritten: nextBytes };
+      } catch (error) {
+        if (handle) await handle.close().catch(() => undefined);
+        await rm(temporaryPath, { force: true }).catch(() => undefined);
+        if (replaced) this.faulted = true;
+        throw new Error(
+          replaced
+            ? "STON.fi V1 journal compaction durability is uncertain; instance is faulted and must be reopened"
+            : "STON.fi V1 journal compaction failed before replacement; original journal remains authoritative",
+          { cause: error },
+        );
+      }
     });
     this.pending = operation.then(() => undefined, () => undefined);
     return operation;
