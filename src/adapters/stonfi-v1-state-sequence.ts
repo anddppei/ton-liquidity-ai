@@ -87,7 +87,7 @@ export function validateStonV1StateTransition(
         fail(`${name} token${index} wallet audit identity does not match the pool state`);
       }
       const reserve = atomic(reserveRaw, `${name} reserve${index}Raw`);
-      if (!/^(0|[1-9]\\d*)$/.test(collectedRaw) || !/^(0|[1-9]\\d*)$/.test(audit.balanceRaw)) {
+      if (!/^(0|[1-9]\d*)$/.test(collectedRaw) || !/^(0|[1-9]\d*)$/.test(audit.balanceRaw)) {
         fail(`${name} token${index} wallet accounting contains a malformed atomic amount`);
       }
       const collected = BigInt(collectedRaw);
