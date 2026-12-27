@@ -9,8 +9,24 @@ export interface LpRedemptionExpectation {
   token1: string;
 }
 
+export interface LpRedemptionExecutionBlock {
+  method: string;
+  workchain: number;
+  shard: string;
+  seqno: number;
+  rootHash: string;
+  fileHash: string;
+}
+
+export interface LpRedemptionBlockContext {
+  masterchainSeqno: number;
+  masterchainRootHash: string;
+  executionBlocks: LpRedemptionExecutionBlock[];
+}
+
 export interface LpRedemptionObservation {
   dex: SupportedRedemptionDex;
+  blockContext?: LpRedemptionBlockContext;
   poolId: string;
   token0: string;
   token1: string;
@@ -34,6 +50,7 @@ export interface LpRedemptionPolicy {
 
 export interface LpRedemptionAssessment {
   status: "ready" | "blocked";
+  blockContext?: LpRedemptionBlockContext;
   dex: SupportedRedemptionDex;
   poolId: string;
   token0: string;
@@ -62,6 +79,25 @@ function timestamp(value: string): number {
     throw new RangeError("observedAt must be a timezone-qualified ISO timestamp");
   }
   return parsed;
+}
+
+function validateBlockContext(value: LpRedemptionBlockContext): void {
+  if (!Number.isSafeInteger(value.masterchainSeqno) || value.masterchainSeqno < 0
+    || !/^[0-9a-f]{64}$/.test(value.masterchainRootHash)
+    || !Array.isArray(value.executionBlocks)
+    || value.executionBlocks.length < 1 || value.executionBlocks.length > 16) {
+    throw new RangeError("blockContext must contain a valid masterchain anchor and execution blocks");
+  }
+  for (const block of value.executionBlocks) {
+    if (typeof block.method !== "string" || block.method.trim().length === 0
+      || !Number.isSafeInteger(block.workchain)
+      || typeof block.shard !== "string" || !/^-?\\d+$/.test(block.shard)
+      || !Number.isSafeInteger(block.seqno) || block.seqno < 0
+      || !/^[0-9a-f]{64}$/.test(block.rootHash)
+      || !/^[0-9a-f]{64}$/.test(block.fileHash)) {
+      throw new RangeError("blockContext contains an invalid execution block");
+    }
+  }
 }
 
 function validateHttpsSource(value: string): void {
@@ -116,6 +152,7 @@ export function assessLpRedemption(
   const nowMs = policy.nowMs ?? Date.now();
   if (!Number.isFinite(nowMs)) throw new RangeError("nowMs must be finite");
   validateHttpsSource(observation.source);
+  if (observation.blockContext !== undefined) validateBlockContext(observation.blockContext);
 
   const ageMs = nowMs - observedMs;
   const positionShareFraction = observation.lpTokenAmount / observation.totalLpSupply;
@@ -129,6 +166,13 @@ export function assessLpRedemption(
 
   return {
     status: reasons.length === 0 ? "ready" : "blocked",
+    ...(observation.blockContext === undefined
+      ? {}
+      : { blockContext: {
+        masterchainSeqno: observation.blockContext.masterchainSeqno,
+        masterchainRootHash: observation.blockContext.masterchainRootHash,
+        executionBlocks: observation.blockContext.executionBlocks.map((block) => ({ ...block })),
+      } }),
     dex: observation.dex,
     poolId: observation.poolId,
     token0: observation.token0,
