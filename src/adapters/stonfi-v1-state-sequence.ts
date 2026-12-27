@@ -14,101 +14,105 @@ export interface StonV1StateTransition {
   token1Master: string;
 }
 
+function fail(message: string): never {
+  throw new Error(`STON.fi V1 state rejected: ${message}`);
+}
+
+function canonicalSource(value: string): string {
+  let url: URL;
+  try { url = new URL(value); } catch { return fail("source must be a valid HTTPS URL"); }
+  if (url.protocol !== "https:" || !url.hostname || url.username || url.password) {
+    return fail("source must be a credential-free HTTPS URL");
+  }
+  return url.href;
+}
+
+function canonicalHash(value: string, name: string): string {
+  if (/^[0-9a-fA-F]{64}$/.test(value)) return value.toLowerCase();
+  if (!/^[A-Za-z0-9+/]{43}=$/.test(value)) return fail(`${name} must encode exactly 32 bytes`);
+  const bytes = Buffer.from(value, "base64");
+  if (bytes.length !== 32 || bytes.toString("base64") !== value) {
+    return fail(`${name} is not canonical base64`);
+  }
+  return bytes.toString("hex");
+}
+
+function atomic(value: string, name: string): bigint {
+  if (!/^[1-9]\d*$/.test(value)) return fail(`${name} must be a positive atomic integer`);
+  return BigInt(value);
+}
+
+function observationTime(value: string, name: string): number {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/.test(value)) {
+    return fail(`${name} must be a timezone-qualified ISO timestamp`);
+  }
+  const parsed = Date.parse(value);
+  if (!Number.isFinite(parsed)) return fail(`${name} is invalid`);
+  return parsed;
+}
+
+/** Validates one wallet-reconciled V1 snapshot, including its raw accounting fields. */
+export function validateStonV1StateSnapshot(
+  state: StonV1VerifiedPoolState,
+  label = "snapshot",
+): void {
+  if (!state || typeof state !== "object") fail(`${label} is not an object`);
+  if (state.dex !== "stonfi" || state.version !== "v1") fail(`${label} is not STON.fi V1`);
+  if (typeof state.poolAddress !== "string" || !state.poolAddress.trim()) fail(`${label} pool address is empty`);
+  canonicalSource(state.source);
+  observationTime(state.observedAt, `${label} observedAt`);
+  if (!state.token0BalanceReconciliation || !state.token1BalanceReconciliation
+    || state.token0BalanceReconciliation.status !== "matched"
+    || state.token1BalanceReconciliation.status !== "matched") {
+    fail(`${label} token-wallet balances are not reconciled`);
+  }
+  if (!state.token0WalletAudit || !state.token1WalletAudit) fail(`${label} is missing token-wallet audit data`);
+  if (state.token0WalletAddress === state.token1WalletAddress
+    || state.token0WalletAudit.jettonMasterAddress === state.token1WalletAudit.jettonMasterAddress) {
+    fail(`${label} token wallets and token masters must be distinct`);
+  }
+  for (const [index, audit, walletAddress, reserveRaw, collectedRaw, reconciliation] of [
+    [0, state.token0WalletAudit, state.token0WalletAddress, state.reserve0Raw, state.collectedProtocolFee0Raw, state.token0BalanceReconciliation],
+    [1, state.token1WalletAudit, state.token1WalletAddress, state.reserve1Raw, state.collectedProtocolFee1Raw, state.token1BalanceReconciliation],
+  ] as const) {
+    if (audit.walletAddress !== walletAddress || audit.ownerAddress !== state.poolAddress
+      || typeof audit.jettonMasterAddress !== "string" || !audit.jettonMasterAddress.trim()) {
+      fail(`${label} token${index} wallet audit identity does not match the pool state`);
+    }
+    const reserve = atomic(reserveRaw, `${label} reserve${index}Raw`);
+    if (typeof collectedRaw !== "string" || !/^(0|[1-9]\d*)$/.test(collectedRaw)
+      || typeof audit.balanceRaw !== "string" || !/^(0|[1-9]\d*)$/.test(audit.balanceRaw)) {
+      fail(`${label} token${index} wallet accounting contains a malformed atomic amount`);
+    }
+    const collected = BigInt(collectedRaw);
+    const balance = BigInt(audit.balanceRaw);
+    const expected = reserve + collected;
+    if (balance !== expected || reconciliation.reserveRaw !== reserve.toString()
+      || reconciliation.collectedProtocolFeeRaw !== collected.toString()
+      || reconciliation.expectedWalletBalanceRaw !== expected.toString()
+      || reconciliation.observedWalletBalanceRaw !== balance.toString()) {
+      fail(`${label} token${index} wallet balance reconciliation is inconsistent`);
+    }
+  }
+  const anchor = state.masterchainAnchor;
+  if (!anchor || !Number.isSafeInteger(anchor.seqno) || anchor.seqno < 0) {
+    fail(`${label} masterchain seqno is invalid`);
+  }
+  canonicalHash(anchor.rootHash, `${label} masterchain root hash`);
+  atomic(state.reserve0Raw, `${label} reserve0Raw`);
+  atomic(state.reserve1Raw, `${label} reserve1Raw`);
+}
+
 /**
- * Validates that two independently wallet-reconciled STON.fi V1 observations
- * form a strictly forward sequence for the same pool, source and token order.
- *
- * A masterchain seqno gap is reported, not rejected: a pool need not change in
- * every masterchain block. This is a consistency check, not a proof of
- * canonical chain history, provider honesty, or absence of a TON reorg.
+ * Validates a strictly forward sequence for the same pool, source and token order.
+ * Seqno gaps are reported, not rejected. This is not a canonical-chain proof.
  */
 export function validateStonV1StateTransition(
   previous: StonV1VerifiedPoolState,
   current: StonV1VerifiedPoolState,
 ): StonV1StateTransition {
-  function fail(message: string): never {
-    throw new Error(`STON.fi V1 state transition rejected: ${message}`);
-  }
-  function canonicalSource(value: string): string {
-    let url: URL;
-    try {
-      url = new URL(value);
-    } catch {
-      return fail("source must be a valid HTTPS URL");
-    }
-    if (url.protocol !== "https:" || !url.hostname || url.username || url.password) {
-      return fail("source must be a credential-free HTTPS URL");
-    }
-    return url.href;
-  }
-  function hash(value: string, name: string): string {
-    if (/^[0-9a-fA-F]{64}$/.test(value)) return value.toLowerCase();
-    if (!/^[A-Za-z0-9+/]{43}=$/.test(value)) {
-      return fail(`${name} must encode exactly 32 bytes`);
-    }
-    const bytes = Buffer.from(value, "base64");
-    if (bytes.length !== 32 || bytes.toString("base64") !== value) {
-      return fail(`${name} is not canonical base64`);
-    }
-    return bytes.toString("hex");
-  }
-  function atomic(value: string, name: string): bigint {
-    if (!/^[1-9]\d*$/.test(value)) return fail(`${name} must be a positive atomic integer`);
-    return BigInt(value);
-  }
-  function observationTime(value: string, name: string): number {
-    if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/.test(value)) {
-      return fail(`${name} must be a timezone-qualified ISO timestamp`);
-    }
-    const parsed = Date.parse(value);
-    if (!Number.isFinite(parsed)) return fail(`${name} is invalid`);
-    return parsed;
-  }
-
-  for (const [name, state] of [["previous", previous], ["current", current]] as const) {
-    if (state.dex !== "stonfi" || state.version !== "v1") fail(`${name} is not STON.fi V1`);
-    if (state.token0BalanceReconciliation?.status !== "matched"
-      || state.token1BalanceReconciliation?.status !== "matched") {
-      fail(`${name} token-wallet balances are not reconciled`);
-    }
-    if (!state.token0WalletAudit || !state.token1WalletAudit) {
-      fail(`${name} is missing token-wallet audit data`);
-    }
-    if (state.token0WalletAddress === state.token1WalletAddress
-      || state.token0WalletAudit.jettonMasterAddress === state.token1WalletAudit.jettonMasterAddress) {
-      fail(`${name} token wallets and token masters must be distinct`);
-    }
-    for (const [index, audit, walletAddress, reserveRaw, collectedRaw, reconciliation] of [
-      [0, state.token0WalletAudit, state.token0WalletAddress, state.reserve0Raw, state.collectedProtocolFee0Raw, state.token0BalanceReconciliation],
-      [1, state.token1WalletAudit, state.token1WalletAddress, state.reserve1Raw, state.collectedProtocolFee1Raw, state.token1BalanceReconciliation],
-    ] as const) {
-      if (audit.walletAddress !== walletAddress || audit.ownerAddress !== state.poolAddress
-        || !audit.jettonMasterAddress.trim()) {
-        fail(`${name} token${index} wallet audit identity does not match the pool state`);
-      }
-      const reserve = atomic(reserveRaw, `${name} reserve${index}Raw`);
-      if (!/^(0|[1-9]\d*)$/.test(collectedRaw) || !/^(0|[1-9]\d*)$/.test(audit.balanceRaw)) {
-        fail(`${name} token${index} wallet accounting contains a malformed atomic amount`);
-      }
-      const collected = BigInt(collectedRaw);
-      const balance = BigInt(audit.balanceRaw);
-      const expected = reserve + collected;
-      if (balance !== expected || reconciliation.reserveRaw !== reserve.toString()
-        || reconciliation.collectedProtocolFeeRaw !== collected.toString()
-        || reconciliation.expectedWalletBalanceRaw !== expected.toString()
-        || reconciliation.observedWalletBalanceRaw !== balance.toString()) {
-        fail(`${name} token${index} wallet balance reconciliation is inconsistent`);
-      }
-    }
-    const anchor = state.masterchainAnchor;
-    if (!Number.isSafeInteger(anchor.seqno) || anchor.seqno < 0) {
-      fail(`${name} masterchain seqno is invalid`);
-    }
-    hash(anchor.rootHash, `${name} masterchain root hash`);
-    atomic(state.reserve0Raw, `${name} reserve0Raw`);
-    atomic(state.reserve1Raw, `${name} reserve1Raw`);
-  }
-
+  validateStonV1StateSnapshot(previous, "previous");
+  validateStonV1StateSnapshot(current, "current");
   if (previous.poolAddress !== current.poolAddress) fail("pool address changed");
   if (canonicalSource(previous.source) !== canonicalSource(current.source)) fail("provider source changed");
   const previousToken0 = previous.token0WalletAudit.jettonMasterAddress;
@@ -120,23 +124,20 @@ export function validateStonV1StateTransition(
   }
   if (previous.token0WalletAddress !== current.token0WalletAddress
     || previous.token1WalletAddress !== current.token1WalletAddress) {
-    fail("pool token-wallet identity changed");
+    fail("token-wallet identity changed");
   }
-
   const previousSeqno = previous.masterchainAnchor.seqno;
   const currentSeqno = current.masterchainAnchor.seqno;
-  const previousRoot = hash(previous.masterchainAnchor.rootHash, "previous root hash");
-  const currentRoot = hash(current.masterchainAnchor.rootHash, "current root hash");
+  const previousRoot = canonicalHash(previous.masterchainAnchor.rootHash, "previous root hash");
+  const currentRoot = canonicalHash(current.masterchainAnchor.rootHash, "current root hash");
   if (currentSeqno < previousSeqno) fail("masterchain seqno regressed");
   if (currentSeqno === previousSeqno) {
     if (currentRoot !== previousRoot) fail("conflicting masterchain roots share the same seqno");
     fail("duplicate masterchain snapshot");
   }
-
   const previousTime = observationTime(previous.observedAt, "previous observedAt");
   const currentTime = observationTime(current.observedAt, "current observedAt");
   if (currentTime <= previousTime) fail("observation timestamp is not strictly increasing");
-
   return {
     status: "accepted",
     poolAddress: current.poolAddress,
