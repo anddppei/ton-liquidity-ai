@@ -1,12 +1,23 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizeStonPool, type StonPoolRecord } from "./stonfi.js";
+import { fetchStonPools, normalizeStonPool, type StonPoolRecord } from "./stonfi.js";
 
 const raw: StonPoolRecord = {
   address: "pool-address", token0_address: "token-a", token1_address: "token-b",
   lp_fee: "30", lp_total_supply_usd: "100000", volume_24h_usd: "25000", deprecated: false,
 };
 
+test("STON.fi discovery safely ignores malformed provider records", async () => {
+  const payload = { pool_list: [raw, null, { address: "bad", deprecated: false }, { ...raw, deprecated: true }] };
+  const fetcher: typeof fetch = async () => new Response(JSON.stringify(payload), { status: 200 });
+  const pools = await fetchStonPools(fetcher);
+  assert.equal(pools.length, 1);
+  assert.equal(pools[0]?.address, raw.address);
+});
+test("STON.fi discovery rejects an unexpected response schema", async () => {
+  const fetcher: typeof fetch = async () => new Response(JSON.stringify({ pools: [] }), { status: 200 });
+  await assert.rejects(() => fetchStonPools(fetcher), /pool_list schema/);
+});
 test("STON.fi normalization requires explicit fee unit resolver", () => {
   const snapshot = normalizeStonPool(raw, () => 0.003, "2026-12-27T12:00:00.000Z");
   assert.equal(snapshot.feeRate, 0.003);
