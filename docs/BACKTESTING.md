@@ -30,11 +30,17 @@ IL = 1 - 2*sqrt(r)/(1+r)
 
 where `r` is the relative price ratio. The LP principal value is the HODL basket value multiplied by `(1 - IL)`.
 
-Estimated fee income per interval is:
+Estimated fee income per interval supports two explicit allocation assumptions:
 
 ```text
+fixed_initial_capital:
 fees = intervalVolumeUsd * feeRate * (initialCapitalUsd / tvlUsd)
+
+dynamic_marked_equity:
+fees = intervalVolumeUsd * feeRate * (prior_interval_marked_equity / tvlUsd)
 ```
+
+The default remains `fixed_initial_capital` for compatibility. Select `feeShareMode: "dynamic_marked_equity"` in the constant-product backtest or walk-forward evaluator to use the prior interval's marked LP equity as the next interval's fee-share proxy. The first interval always starts from initial capital. The current bar's end mark is never used to calculate that same bar's fees, avoiding look-ahead bias. Dynamic mode includes previously accrued fees/rewards net of costs in marked equity; this is a simplified reinvestment/share-growth assumption, not a simulation of actual LP-token minting or fee compounding mechanics. If the modeled share capital exceeds interval TVL, the run is blocked.
 
 Final simulated LP value:
 
@@ -44,8 +50,8 @@ LP value = HODL value * (1 - IL) + fees + rewards - costs - exit costs
 
 ## Known approximations
 
-- Fee share assumes `initialCapitalUsd / tvlUsd` is a usable proxy for the position's liquidity share in every interval.
-- The model does not yet simulate changing liquidity shares, fee reinvestment, range management, token-specific gas, or transaction-level slippage.
+- Both fee-share modes are proxies, not verified LP-token ownership. The fixed mode holds the initial-capital proxy constant; dynamic mode updates it from prior marked equity and assumes accrued returns expand the fee-earning share.
+- Neither mode models actual LP-token mint/burn, pool-specific fee growth inside the position, range management, token-specific gas, or transaction-level slippage.
 - Rewards and costs must be actual position-attributable historical inputs; pool-level farm APR must not be substituted.
 - The result is a historical comparison, not a forecast and not a signal to deploy capital.
 
@@ -156,3 +162,10 @@ Stress comparisons now include changes in maximum drawdown (USD and percentage p
 The report includes total cash outlay (principal plus entry cost), final LP proceeds, fee income, attributable rewards, operating costs, entry cost, exit cost, total costs, net LP PnL and net return on total cash outlay. The HODL comparator uses the same total cash outlay, while LP-versus-HODL outperformance compares the two final asset values directly.
 
 This is an accounting wrapper over the existing simplified historical model. It does not estimate entry execution, token-specific gas, actual redemption, price impact, or whether the assumed costs were achievable. Supply only position-attributable historical costs. Do not mix entry costs into bar-level costs or terminal exit costs, or they will be double-counted.
+
+
+## Dynamic fee-share sensitivity
+
+The backtest and walk-forward regime evaluator expose the same `feeShareMode` choice so a research run can compare fixed initial-capital allocation with a chronological marked-equity proxy. The walk-forward evaluator calculates the fee-share path over the full canonical source history before attributing only out-of-sample interval PnL; this preserves the state carried into each test window and avoids resetting fee-share capital at fold boundaries. The default remains fixed mode, and the selected mode is included in the backtest result for auditability.
+
+Dynamic mode is a sensitivity assumption, not a more authoritative estimate. In particular, it can overstate fee capture if fees are not reinvested or if the provider's TVL/volume windows are misaligned. Compare both modes, inspect the raw input provenance, and do not treat either result as a live signal.
