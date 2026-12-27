@@ -32,6 +32,10 @@ test("neutral stress scenario reproduces baseline without mutating source bars",
   assert.equal(result.delta.lpValueUsd, 0);
   assert.equal(result.delta.feesEarnedUsd, 0);
   assert.equal(result.delta.totalCostsUsd, 0);
+  assert.equal(result.delta.maxDrawdownUsd, 0);
+  assert.equal(result.delta.maxDrawdownPercentagePoints, 0);
+  assert.equal(result.delta.worstIntervalPnlUsd, 0);
+  assert.equal(result.delta.positiveIntervalRatePercentagePoints, 0);
 });
 
 test("stress scenario applies explicit price, HODL, TVL, volume, fee and exit shocks", () => {
@@ -81,4 +85,24 @@ test("stress scenario rejects invalid baseline history", () => {
     () => stressTestConstantProduct(1_000, [{ ...bar, intervalVolumeUsd: -1 }], neutral),
     /intervalVolumeUsd/,
   );
+});
+
+
+test("stress report compares drawdown and interval-quality metrics", () => {
+  const result = stressTestConstantProduct(1_000, [
+    { ...bar, timestamp: "2026-01-01T00:00:00.000Z", relativePriceRatio: 1,
+      hodlValueUsd: 1_000, intervalVolumeUsd: 0, rewardUsd: 0, costsUsd: 0 },
+    bar,
+    { ...bar, timestamp: "2026-01-03T00:00:00.000Z", relativePriceRatio: 1,
+      hodlValueUsd: 1_000, intervalVolumeUsd: 0, rewardUsd: 0, costsUsd: 0 },
+  ], {
+    ...neutral,
+    name: "drawdown-shock",
+    relativePriceRatioMultiplier: 1.5,
+    hodlValueMultiplier: 0.9,
+  });
+  assert.notEqual(result.delta.maxDrawdownUsd, 0);
+  assert.notEqual(result.delta.maxDrawdownPercentagePoints, 0);
+  assert.ok(Number.isFinite(result.delta.worstIntervalPnlUsd));
+  assert.ok(Number.isFinite(result.delta.positiveIntervalRatePercentagePoints));
 });
