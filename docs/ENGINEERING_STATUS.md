@@ -1,6 +1,7 @@
 # Engineering status
 
 ## Implemented
+- Durable local `FileStonV1StateJournal` added: append-only JSONL, per-record SHA-256 chain, fsync before in-memory mutation, serialized appends, lifetime single-writer lock, strict replay/transition validation, and fail-closed handling of truncated/corrupt journals. This is local filesystem persistence only; not wired into HTTP ingestion, not a managed DB, and not suitable for ephemeral/serverless storage without a persistent volume.
 - Bounded `StonV1StateHistory` added for verified V1 observations: append validates against the latest retained state before mutation, rejects leave history unchanged, and reads return defensive nested copies. This remains process-local and adapter-level; it is not wired to generic HTTP ingestion or durable storage.
 
 - STON.fi V1 sequential state consistency validator: requires both snapshots to be wallet-reconciled and binds them to the same pool, HTTPS provider endpoint, token masters/order, and wallet identities; rejects duplicate/regressing seqnos, conflicting roots at a shared seqno, and non-monotonic observation timestamps. Reports reserve deltas and seqno gaps; it is not cryptographic reorg/proof verification and does not create a live ingestion loop.
