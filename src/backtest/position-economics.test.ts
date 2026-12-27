@@ -48,7 +48,19 @@ test("rejects negative entry costs and inconsistent backtest cost breakdown", ()
 test("rejects non-finite summary arithmetic", () => {
   const backtest = backtestConstantProduct(1_000, [bar]);
   assert.throws(() => summarizePositionEconomics({
-    ...backtest, initialCapitalUsd: Number.MAX_VALUE,
+    ...backtest,
+    initialCapitalUsd: Number.MAX_VALUE,
+    finalLpValueUsd: Number.MAX_VALUE,
+    finalHodlValueUsd: Number.MAX_VALUE,
+    finalIlPercentVsHodl: 0,
+    lpReturnPercent: 0,
+    hodlReturnPercent: 0,
+    outperformanceUsd: 0,
+    feesEarnedUsd: 0,
+    rewardsEarnedUsd: 0,
+    operatingCostsUsd: 0,
+    exitCostUsd: 0,
+    costsUsd: 0,
   }, Number.MAX_VALUE), /overflowed/);
 });
 
