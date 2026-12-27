@@ -14,6 +14,7 @@
 - Optional exact-origin CORS allowlist for cross-domain Mini App deployments.
 - Payload size, schema, numeric range, strict calendar-valid ISO timestamps, HTTPS source, and in-memory capacity checks.
 - Ingestion rejects duplicate, out-of-order, and replayed snapshots so delayed provider responses cannot overwrite newer pool state.
+- Snapshot acceptance is isolated behind a store contract; the in-memory implementation enforces freshness and capacity before mutation, with focused tests for state preservation and pool-capacity behavior.
 - Read-only Telegram Mini App dashboard with TON Connect UI; wallet proof verification is not implemented.
 - GitHub Actions workflow for backend tests/typecheck/build and Mini App build.
 
