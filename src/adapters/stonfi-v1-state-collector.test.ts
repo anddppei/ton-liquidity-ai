@@ -162,3 +162,38 @@ test("does not append when repository head lookup fails", async () => {
   assert.equal(appendCalls, 0);
   assert.equal(store.history.size, 0);
 });
+
+
+test("returns exact forward-sequence diagnostics for the next accepted observation", async () => {
+  const store = repository();
+  await collectAndPersistStonV1PoolState({
+    provider: provider({ seqno: 100 }),
+    poolAddress: "pool-address",
+    expectedToken0Master: "master-0",
+    expectedToken1Master: "master-1",
+    repository: store.value,
+    now: () => Date.parse("2026-12-27T13:00:00.000Z"),
+  });
+  const next = await collectAndPersistStonV1PoolState({
+    provider: provider({ seqno: 102, reserve0Raw: "1100", reserve1Raw: "1900" }),
+    poolAddress: "pool-address",
+    expectedToken0Master: "master-0",
+    expectedToken1Master: "master-1",
+    repository: store.value,
+    now: () => Date.parse("2026-12-27T13:00:02.000Z"),
+  });
+  assert.deepEqual(next.transition && {
+    previousSeqno: next.transition.previousSeqno,
+    currentSeqno: next.transition.currentSeqno,
+    seqnoDelta: next.transition.seqnoDelta,
+    reserve0DeltaRaw: next.transition.reserve0DeltaRaw,
+    reserve1DeltaRaw: next.transition.reserve1DeltaRaw,
+  }, {
+    previousSeqno: 100,
+    currentSeqno: 102,
+    seqnoDelta: 2,
+    reserve0DeltaRaw: "100",
+    reserve1DeltaRaw: "-100",
+  });
+  assert.equal(store.history.size, 2);
+});
