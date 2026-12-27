@@ -67,3 +67,6 @@ The result intentionally contains raw reserve amounts and token wallet addresses
 `readVerifiedStonV1PoolState` extends the raw `get_pool_data` reader by calling `get_wallet_data` for both pool token wallets at the exact same captured masterchain seqno. It checks each getter-reported wallet address against the pool's address, requires the wallet owner to be the pool contract, and requires the jetton master to match the caller's explicitly configured token0/token1 master addresses in order. Both token wallet balances must be positive, and either mismatched anchor blocks the entire result.
 
 This is a structural identity check against provider-reported getter results, not cryptographic proof verification or independent authentication of the configured token masters. Configuration must come from a trusted pool/token registry. The check does not discover token masters, fetch metadata decimals, infer USD prices, TVL, volume, or APR. It does not yet create a generic market snapshot and does not change paper-only mode.
+
+
+The TON Center HTTP provider also caps response bodies (default 1 MiB; configurable from 1 KiB to 16 MiB), checks declared and streamed byte counts, and decodes UTF-8 strictly before JSON parsing. Oversized, malformed UTF-8, or invalid JSON responses fail closed; no partial or stale response is used.
