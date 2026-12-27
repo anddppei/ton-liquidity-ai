@@ -74,6 +74,7 @@ const server = createServer(async (req, res) => {
       }
       const body = await readJson(req);
       if (!isSnapshot(body)) return send(res, 400, { error: "Invalid pool snapshot schema or untrusted source metadata" });
+      const assessment = assessPool(body);
       const acceptance = acceptSnapshot(body, snapshots, MAX_SNAPSHOTS);
       if (!acceptance.accepted) {
         if (acceptance.reason === "capacity") {
@@ -81,7 +82,6 @@ const server = createServer(async (req, res) => {
         }
         return send(res, 409, { error: "Snapshot is not newer than the latest accepted observation" });
       }
-      const assessment = assessPool(body);
       decisions.set(body.poolId, assessment);
       return send(res, 202, { accepted: true, assessment });
     }
