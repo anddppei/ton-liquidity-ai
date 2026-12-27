@@ -32,3 +32,18 @@ test("enforces capacity for new pools but permits updates to tracked pools", () 
   assert.deepEqual(acceptSnapshot(snapshot("2026-12-27T12:00:00Z", "pool-2"), store, 1), { accepted: false, reason: "capacity" });
   assert.equal(store.size, 1);
 });
+
+test("isolates stored snapshots from caller mutations", () => {
+  const store = new InMemorySnapshotStore();
+  const original = snapshot("2026-12-27T12:00:00Z");
+  store.set(original.poolId, original);
+  original.tvlUsd = 1;
+  assert.equal(store.get("pool-1")?.tvlUsd, 100_000);
+
+  const retrieved = store.get("pool-1");
+  assert.ok(retrieved);
+  retrieved.tvlUsd = 2;
+  const listed = store.list();
+  listed[0]!.tvlUsd = 3;
+  assert.equal(store.get("pool-1")?.tvlUsd, 100_000);
+});
