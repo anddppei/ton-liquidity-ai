@@ -5,7 +5,7 @@ const DEX_IDS = ["stonfi", "dedust", "tonco", "unknown"] as const;
 
 export function isNonEmptyString(value: unknown, maxLength = 256): value is string {
   return typeof value === "string" && value.trim().length > 0 && value.length <= maxLength
-    && !/[\\u0000-\\u001f\\u007f]/.test(value);
+    && !/[\x00-\x1f\x7f]/.test(value);
 }
 
 export function isFiniteNonNegative(value: unknown): value is number {
@@ -13,7 +13,7 @@ export function isFiniteNonNegative(value: unknown): value is number {
 }
 
 export function isIsoTimestamp(value: string): boolean {
-  return /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,9})?(?:Z|[+-]\\d{2}:\\d{2})$/.test(value)
+  return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/.test(value)
     && Number.isFinite(Date.parse(value));
 }
 
