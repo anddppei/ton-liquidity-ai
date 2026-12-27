@@ -13,7 +13,8 @@
 - HTTP health, dashboard, and ingestion endpoints; production startup enforces paper-only mode and a strong ingestion token.
 - Optional exact-origin CORS allowlist for cross-domain Mini App deployments.
 - Payload size, JSON media type, strict UTF-8/JSON decoding, schema, numeric range, strict calendar-valid ISO timestamps, HTTPS source, and in-memory capacity checks.
-- Ingestion rejects duplicate, out-of-order, and replayed snapshots so delayed provider responses cannot overwrite newer pool state.
+- Ingestion rejects invalid initial timestamps as well as duplicate, out-of-order, and replayed snapshots so delayed provider responses cannot overwrite newer pool state.
+- Snapshot storage enforces key/pool identity and validates positive safe-integer capacity limits before mutation; regression tests cover invalid timestamps, mismatched keys, and invalid limits.
 - Snapshot acceptance is isolated behind a store contract; the in-memory implementation enforces freshness and capacity before mutation, returns defensive copies, and prevents callers from mutating stored state through input/get/list references. Focused tests cover state preservation, mutation isolation, and pool-capacity behavior.
 - Dashboard freshness is calculated from accepted observations at request time, with fresh/stale/mixed/no-data states and oldest/newest timestamps; the Mini App displays the summary.
 - Read-only Telegram Mini App dashboard with TON Connect UI; wallet proof verification is not implemented.
