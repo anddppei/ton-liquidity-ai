@@ -16,6 +16,7 @@
 - Ingestion rejects invalid initial timestamps as well as duplicate, out-of-order, and replayed snapshots so delayed provider responses cannot overwrite newer pool state.
 - Snapshot storage enforces key/pool identity and validates positive safe-integer capacity limits before mutation; regression tests cover invalid timestamps, mismatched keys, and invalid limits.
 - Snapshot acceptance is isolated behind a store contract; the in-memory implementation enforces freshness and capacity before mutation, returns defensive copies, and prevents callers from mutating stored state through input/get/list references. Focused tests cover state preservation, mutation isolation, and pool-capacity behavior.
+- Bounded per-pool snapshot history in the in-memory store (default 288 observations); history reads return the newest requested observations in chronological order and defensive copies. Retention is process-local and lost on restart; it is not durable historical storage.
 - Dashboard freshness is calculated from accepted observations at request time, with fresh/stale/mixed/no-data states and oldest/newest timestamps; the Mini App displays the summary.
 - Read-only Telegram Mini App dashboard with TON Connect UI; wallet proof verification is not implemented.
 - GitHub Actions workflow for backend tests/typecheck/build and Mini App build.
