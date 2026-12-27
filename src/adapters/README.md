@@ -100,3 +100,10 @@ The HTTP boundary also requires an explicit JSON media type (`application/json` 
 `token-usd-price.ts` accepts already normalized observations only from configured source IDs. It requires the exact expected Jetton master, distinct source IDs and provider groups, HTTPS source references, positive finite prices, fresh timezone-qualified timestamps, and a bounded deviation from the median. Default policy requires three independent source groups and a maximum 2% deviation when configured accordingly.
 
 This is a fail-closed data-quality gate, not proof that providers are truly independent or honest. The trusted-source registry must map providers to genuinely independent market-data origins; two APIs relaying the same upstream oracle do not count as independent. Do not fetch arbitrary source URLs from observations. A failed consensus must block USD TVL, APR and all actionable signals.
+
+
+## STON.fi V1 reserve-based USD valuation
+
+`stonfi-v1-valuation.ts` combines only a `StonV1VerifiedPoolState`, assessed metadata for both exact token masters, and independent USD price consensus for both tokens. It preserves token order, checks all observation timestamps against a configurable skew, converts reserve atomic units using verified decimals, and computes reserve TVL from the two USD marks. Protocol-fee balances are not added to AMM reserves/LP TVL.
+
+The output is a valuation result, not a complete `PoolSnapshot`: it intentionally has no volume, reward APR, or signal. It uses JavaScript number arithmetic only at the final USD valuation boundary; exact token quantities remain available as decimal strings. Reject non-finite/underflowing amounts. Do not feed this into APR screening until a separately validated, time-aligned 24h volume source exists.
