@@ -110,3 +110,9 @@ The provider is not yet connected to scheduled ingestion, user-specific position
 ### LP redemption block-context audit trail
 
 `LpRedemptionObservation` and its assessment now optionally retain the requested masterchain seqno/root hash plus each getter's returned execution block ID. The STON.fi V1 read orchestrator attaches all four method/block pairs only when every read includes execution metadata; partial metadata fails closed. The generic LP redemption gate validates the structure and preserves a defensive copy. This improves traceability but does not turn provider-reported block metadata into cryptographic state proof.
+
+
+## STON.fi V1 pinned on-chain pool-state reader
+Added `src/adapters/stonfi-v1-pool-state.ts` and extended the TON Center API v2 provider with the read-only V1 `get_pool_data` getter. The reader pins the call to a captured masterchain seqno, rejects mismatched anchors, validates raw reserves and fee-component bounds, preserves execution-block metadata, and normalizes only the LP fee component using the 10,000 divider. Protocol and referral fees remain separate and are not credited to LPs.
+
+This is raw on-chain state, not a complete market snapshot. It does not infer token decimals, token master identities, USD prices, TVL, volume, APR, rewards, or a trading signal. Token wallet ownership/master metadata and independent market valuation still need verification before any USD-valued pool snapshot can be admitted. The implementation is read-only and does not relax the unconditional ENTER block or enable transaction execution.
