@@ -101,3 +101,56 @@ test("reports regime-specific LP versus HODL attribution", () => {
   assert.deepEqual(report.byRegime.map((item) => item.regime), ["rising", "falling"]);
   assert.ok(report.byRegime.every((item) => item.intervals > 0 && item.folds > 0));
 });
+
+test("reports per-fold drawdown, PnL dispersion and positive interval rate", () => {
+  const history = bars(7);
+  history[4] = { ...history[4]!, relativePriceRatio: 2, hodlValueUsd: 900 };
+  history[5] = { ...history[5]!, relativePriceRatio: 2.1, hodlValueUsd: 910 };
+  const folds = createWalkForwardFolds(history, 3, 2);
+  const report = evaluateWalkForwardByRegime(history, regimeAssessments(history), folds, 1_000);
+  assert.equal(report.byFold.length, 2);
+  assert.ok(report.byFold[0]!.maxDrawdownUsd > 0);
+  assert.ok(report.byFold[0]!.maxDrawdownPct > 0);
+  assert.ok(report.byFold[0]!.lpIntervalPnlStdDevUsd > 0);
+  assert.ok(report.byFold.every((fold) => fold.positiveLpIntervalRatePct >= 0 &&
+    fold.positiveLpIntervalRatePct <= 100));
+});
+
+test("marks regimes insufficient until both interval and fold minimums are met", () => {
+  const history = bars(7);
+  const folds = createWalkForwardFolds(history, 3, 2);
+  const assessments = regimeAssessments(history).map((assessment) => ({
+    ...assessment, regime: "rising" as const,
+  }));
+  const insufficient = evaluateWalkForwardByRegime(history, assessments, folds, 1_000, {
+    minimumIntervalsPerRegime: 5, minimumFoldsPerRegime: 2,
+  });
+  assert.equal(insufficient.byRegime[0]!.sampleStatus, "insufficient");
+  const sufficient = evaluateWalkForwardByRegime(history, assessments, folds, 1_000, {
+    minimumIntervalsPerRegime: 4, minimumFoldsPerRegime: 2,
+  });
+  assert.equal(sufficient.byRegime[0]!.sampleStatus, "sufficient");
+});
+
+test("rejects invalid minimum sample configuration", () => {
+  const history = bars(5);
+  const folds = createWalkForwardFolds(history, 2, 2);
+  assert.throws(() => evaluateWalkForwardByRegime(
+    history, regimeAssessments(history), folds, 1_000, { minimumIntervalsPerRegime: 0 },
+  ), /minimumIntervalsPerRegime/);
+  assert.throws(() => evaluateWalkForwardByRegime(
+    history, regimeAssessments(history), folds, 1_000, { minimumFoldsPerRegime: 1.5 },
+  ), /minimumFoldsPerRegime/);
+});
+
+test("uses source-history values rather than altered fold payloads", () => {
+  const history = bars(5);
+  const folds = createWalkForwardFolds(history, 2, 2);
+  const tampered = folds.map((fold) => ({
+    ...fold,
+    testing: fold.testing.map((bar) => ({ ...bar, hodlValueUsd: 999_999 })),
+  }));
+  const report = evaluateWalkForwardByRegime(history, regimeAssessments(history), tampered, 1_000);
+  assert.notEqual(report.totalHodlPnlUsd, 999_999);
+  assert.equal(report.totalHodlPnlUsd, 20);
+});
