@@ -130,3 +130,27 @@ test("low-level set rejects duplicate and out-of-order observations", async () =
   assert.throws(() => store.set("pool-1", snapshot("2026-12-27T12:00:00Z")), /strictly newer/);
   assert.equal(store.history("pool-1").length, 1);
 });
+
+
+test("concurrent duplicate submissions accept exactly one observation", async () => {
+  const store = new InMemorySnapshotStore();
+  const candidate = snapshot("2026-12-27T12:00:00Z");
+  const results = await Promise.all([
+    store.accept(candidate, 1),
+    store.accept(candidate, 1),
+  ]);
+  assert.equal(results.filter((result) => result.accepted).length, 1);
+  assert.equal(results.filter((result) => !result.accepted && result.reason === "stale").length, 1);
+  assert.equal(store.history("pool-1").length, 1);
+});
+
+test("concurrent first observations cannot exceed the configured pool capacity", async () => {
+  const store = new InMemorySnapshotStore();
+  const results = await Promise.all([
+    store.accept(snapshot("2026-12-27T12:00:00Z", "pool-1"), 1),
+    store.accept(snapshot("2026-12-27T12:00:00Z", "pool-2"), 1),
+  ]);
+  assert.equal(results.filter((result) => result.accepted).length, 1);
+  assert.equal(results.filter((result) => !result.accepted && result.reason === "capacity").length, 1);
+  assert.equal(store.size, 1);
+});
