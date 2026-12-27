@@ -131,7 +131,7 @@ export function quoteConstantProductExit(
   }
 
   const slippageCostUsd = (spotAmountOut - amountOut) * input.tokenOutPriceUsd;
-  const grossProceedsUsd = amountOut * input.tokenOutPriceUsd;
+  const grossProceedsUsd = spotAmountOut * input.tokenOutPriceUsd;
   const netProceedsUsd = grossProceedsUsd - gasCostUsd;
   if (netProceedsUsd <= 0) reasons.push("Estimated gas cost consumes all quoted output value");
 
