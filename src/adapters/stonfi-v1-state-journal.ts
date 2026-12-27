@@ -1,7 +1,6 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { open, mkdir, readFile, rename, rm } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
-import { randomUUID } from "node:crypto";
 import { TextDecoder } from "node:util";
 import type { StonV1VerifiedPoolState } from "./stonfi-v1-pool-state.js";
 import {
@@ -240,7 +239,7 @@ export class FileStonV1StateJournal implements StonV1StateRepository {
         lines.push(JSON.stringify({ version: 1, previousHash, state, hash } satisfies JournalRecord));
         previousHash = hash;
       }
-      const payload = lines.length > 0 ? `${lines.join("\\n")}\\n` : "";
+      const payload = lines.length > 0 ? `${lines.join("\n")}\n` : "";
       const nextBytes = Buffer.byteLength(payload, "utf8");
       if (nextBytes > this.maxJournalBytes) {
         throw new Error("STON.fi V1 compacted journal exceeds configured maximum size");
