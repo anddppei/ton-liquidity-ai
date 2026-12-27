@@ -6,6 +6,13 @@ import { assessPool } from "./engine/decision.js";
 import { MemoryPaperLedger } from "./paper/ledger.js";
 
 const port = Number(process.env.PORT ?? 8787);
+if (!Number.isInteger(port) || port < 1 || port > 65_535) throw new Error("PORT must be an integer between 1 and 65535");
+if (process.env.TRADING_MODE !== undefined && process.env.TRADING_MODE !== "paper") {
+  throw new Error("Only TRADING_MODE=paper is supported; live execution is not implemented");
+}
+if (process.env.NODE_ENV === "production" && (process.env.INGEST_API_TOKEN ?? "").length < 32) {
+  throw new Error("Production requires a randomly generated INGEST_API_TOKEN of at least 32 characters");
+}
 const ledger = new MemoryPaperLedger();
 const snapshots = new Map<string, PoolSnapshot>();
 const decisions = new Map<string, ReturnType<typeof assessPool>>();
