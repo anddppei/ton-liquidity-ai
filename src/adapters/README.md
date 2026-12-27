@@ -73,3 +73,13 @@ The TON Center HTTP provider also caps response bodies (default 1 MiB; configura
 
 
 TON Center numeric stack values are now bounded before `BigInt` conversion: the adapter accepts only non-negative TVM integers below `2^256`, rejects textual values longer than 78 digits, and fails closed on out-of-range values. This protects parsing from oversized numeric payloads; it does not validate token economics or authenticate RPC state.
+
+
+### STON.fi V1 reserve-to-wallet accounting reconciliation
+
+`readVerifiedStonV1PoolState` now requires each pool token Jetton Wallet balance to equal the corresponding AMM reserve plus the accumulated protocol-fee amount:
+`walletBalance = reserve + collectedProtocolFee`.
+This is not a guessed invariant: in the STON.fi V1 contract implementation, swaps decrease the output reserve by output + protocol fee + referral fee, add the protocol fee to the separate collected-fee counter, and transfer output/referral amounts; collection later transfers the accumulated protocol fees and resets that counter. See the pinned upstream implementation in [router-calls.func](https://github.com/ston-fi/dex-core/blob/6ab5b1cb3ddb6a37a070f980bae84acbb0197814/contracts/pool/router-calls.func) and [pool.func](https://github.com/ston-fi/dex-core/blob/6ab5b1cb3ddb6a37a070f980bae84acbb0197814/contracts/pool.func), plus the [V1 pool getter schema](https://docs.ston.fi/developer-section/dex/smart-contracts/v1/pool).
+
+Both token sides are checked using exact integer arithmetic. Any excess or deficit fails closed; the caller must not treat a mismatch as usable liquidity. This catches unsolicited transfers, inconsistent provider responses, incomplete state reads, and accounting drift. The check is valid only for the audited STON.fi V1 contract behavior; do not reuse it for V2 or other DEXs without a separate contract-level audit. Matching provider-reported anchors are still not cryptographic state proofs.
+
