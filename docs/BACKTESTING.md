@@ -50,3 +50,16 @@ LP value = HODL value * (1 - IL) + fees + rewards - costs - exit costs
 - The result is a historical comparison, not a forecast and not a signal to deploy capital.
 
 Before this is used for strategy selection, add walk-forward tests, multiple market regimes, verified provider provenance, and independent validation against known on-chain position accounting.
+
+
+## Market-regime diagnostics
+
+`classifyMarketRegimes` labels each observation using a fixed trailing window that includes the current bar and never reads future observations. It reports three independent axes:
+
+- Trend: rising, falling, or sideways from cumulative price-ratio return over the window.
+- Volatility: high or normal from the sample standard deviation of per-bar log returns.
+- Liquidity: deteriorating or stable from current TVL drawdown versus the maximum TVL in the trailing window.
+
+The composite label prioritizes liquidity stress, then high volatility, then trend. The independent axes remain available so a rising market can simultaneously be volatile or suffer liquidity deterioration. Early observations return `insufficient_data` until the full window exists.
+
+Inputs must use a continuous, consistently denominated price ratio and synchronized positive USD TVL observations. Do not pass per-bar re-based price ratios or mix pool-level and position-level measures. Thresholds are explicit configurable heuristics, not trained parameters. The classifier is diagnostic only: it does not forecast returns, optimize a strategy, validate LP profitability, or authorize ENTER/EXIT actions.
