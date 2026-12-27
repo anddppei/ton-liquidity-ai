@@ -3,7 +3,11 @@ import assert from "node:assert/strict";
 import { quoteConstantProductExit, type ConstantProductExitQuoteInput, type ConstantProductExitQuotePolicy } from "./exit-quote.js";
 
 const nowMs = Date.parse("2026-12-27T12:00:00.000Z");
-const input: ConstantProductExitQuoteInput = {\n  dex: "stonfi",\n  poolId: "ton-usdt-pool",\n  tokenIn: "TON",\n  tokenOut: "USDT",
+const input: ConstantProductExitQuoteInput = {
+  dex: "stonfi",
+  poolId: "ton-usdt-pool",
+  tokenIn: "TON",
+  tokenOut: "USDT",
   amountIn: 10,
   reserveIn: 1_000,
   reserveOut: 1_000,
