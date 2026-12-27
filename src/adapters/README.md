@@ -184,3 +184,10 @@ The observation boundary also performs a preflight repository-pool identity chec
 ### STON.fi V1 journal operational diagnostics
 
 The local file journal exposes a read-only `diagnostics` snapshot with lifecycle status (`open/closing/closed/faulted`), retained history count, on-disk journal byte count, configured byte limit, remaining capacity, and latest retained masterchain seqno. It intentionally omits filesystem paths, provider URLs, credentials, and state payloads. Counters are process-local observations of this journal instance; they are not a distributed health check or a replacement for filesystem monitoring and backups. Capacity exhaustion still blocks writes; operators must archive/rotate using a separately verified procedure rather than deleting or truncating an active journal.
+
+
+## STON.fi V1 observation health
+
+`stonfi-v1-observation-health.ts` classifies the repository's retained history as `no_data`, `fresh_contiguous`, `fresh_with_gaps`, `stale`, or `invalid_data`. It validates chronological timestamps and increasing masterchain seqnos, computes the latest observation age against an explicit caller-supplied threshold, and counts seqno gaps/skipped seqnos only within the retained list. Staleness takes precedence over continuity so old data cannot appear healthy merely because its retained sequence is contiguous.
+
+The result explicitly labels coverage as `retained_window_only`: a bounded journal/history cannot establish lifetime completeness. The check is a monitoring diagnostic, not a TON finality/reorg proof, shard-block completeness guarantee, or trading signal. The caller supplies `nowMs` and `maxAgeMs` so policy is explicit and deterministic in tests.
