@@ -5,9 +5,9 @@ import type { FeeShareMode } from "./fee-allocation.js";
 export interface CapitalSensitivityPoint {
   capitalUsd: number;
   /** Initial position size divided by the lowest observed interval TVL. */
-  allocationAtMinimumTvlPercent: number;
+  allocationAtMinimumTvlPercent: number | null;
   /** Initial position size divided by the highest observed interval TVL. */
-  allocationAtMaximumTvlPercent: number;
+  allocationAtMaximumTvlPercent: number | null;
   status: "ready" | "blocked";
   result: ConstantProductBacktestResult | null;
   blockingReason: string | null;
@@ -51,9 +51,14 @@ export function analyzeConstantProductCapitalSensitivity(
   const tvls = bars.map((bar) => bar.tvlUsd);
   const minTvl = tvls.reduce((minimum, value) => Math.min(minimum, value), Number.POSITIVE_INFINITY);
   const maxTvl = tvls.reduce((maximum, value) => Math.max(maximum, value), Number.NEGATIVE_INFINITY);
+  const allocationPercent = (capitalUsd: number, tvlUsd: number): number | null => {
+    if (!Number.isFinite(tvlUsd) || tvlUsd <= 0) return null;
+    const percentage = capitalUsd / tvlUsd * 100;
+    return Number.isFinite(percentage) ? percentage : null;
+  };
   const scenarios = capitalLevelsUsd.map((capitalUsd): CapitalSensitivityPoint => {
-    const allocationAtMinimumTvlPercent = capitalUsd / minTvl * 100;
-    const allocationAtMaximumTvlPercent = capitalUsd / maxTvl * 100;
+    const allocationAtMinimumTvlPercent = allocationPercent(capitalUsd, minTvl);
+    const allocationAtMaximumTvlPercent = allocationPercent(capitalUsd, maxTvl);
     try {
       const result = backtestConstantProduct(capitalUsd, [...bars], exitCostUsd, options);
       return {
