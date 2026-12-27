@@ -34,3 +34,34 @@ test("backtest rejects zero TVL", () => {
 test("backtest rejects paper allocation larger than pool TVL", () => {
   assert.throws(() => backtestConstantProduct(200_000, [bar]), /cannot exceed pool TVL/);
 });
+
+
+test("reports marked-equity drawdown and interval risk, including terminal exit cost", () => {
+  const result = backtestConstantProduct(1_000, [bar], 0.2);
+  assert.ok(Math.abs(result.maxDrawdownUsd - 196.3) < 1e-9);
+  assert.ok(Math.abs(result.maxDrawdownPercent - 19.63) < 1e-9);
+  assert.ok(Math.abs(result.worstIntervalPnlUsd - (-196.1)) < 1e-9);
+  assert.equal(result.positiveIntervalRate, 0);
+  assert.ok(Math.abs(result.costsUsd - 0.3) < 1e-9);
+});
+
+test("drawdown uses the full chronological marked-equity path rather than only final return", () => {
+  const result = backtestConstantProduct(1_000, [
+    { ...bar, timestamp: "2026-01-01T00:00:00.000Z", relativePriceRatio: 1,
+      hodlValueUsd: 1_000, intervalVolumeUsd: 0, rewardUsd: 0, costsUsd: 0 },
+    bar,
+    { ...bar, timestamp: "2026-01-03T00:00:00.000Z", relativePriceRatio: 1,
+      hodlValueUsd: 1_000, intervalVolumeUsd: 0, rewardUsd: 0, costsUsd: 0 },
+  ]);
+  assert.ok(result.maxDrawdownUsd > 196);
+  assert.ok(result.maxDrawdownPercent > 19);
+  assert.ok(result.positiveIntervalRate > 0);
+  assert.ok(result.worstIntervalPnlUsd < 0);
+});
+
+test("rejects arithmetic overflow instead of returning infinite risk or PnL", () => {
+  assert.throws(() => backtestConstantProduct(1e308, [{
+    ...bar, hodlValueUsd: 1e308, intervalVolumeUsd: 1e308, tvlUsd: 1,
+    feeRate: 0.1, rewardUsd: 1e308, costsUsd: 0,
+  }]), /overflowed/);
+});
