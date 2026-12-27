@@ -89,3 +89,10 @@ This does not fetch data, derive the expected LP wallet address, authenticate th
 Added `src/adapters/stonfi-v1-read-provider.ts` and tests. The orchestration captures one masterchain seqno/root hash, derives the owner's LP wallet address via the pool getter, reads the LP minter's total supply, reads that LP wallet's owner/master/balance, and reads expected liquidity for the exact LP amount. All reads are requested at the captured seqno and must report the same seqno and root hash. The existing strict snapshot normalizer then verifies wallet ownership, minter identity, amount limits, and converts atomic values.
 
 This is a provider-injected read pipeline, not yet a concrete TON Center HTTP implementation. The provider must implement pinned get-method calls correctly; the orchestrator validates reported anchors but cannot cryptographically authenticate them or verify liteserver proofs. It fails closed on provider errors and has no cache fallback. No transaction or signing functionality is present.
+
+
+### TON block root-hash encoding hardening
+
+The STON.fi V1 read orchestrator now accepts either a 64-character hexadecimal root hash or TON Center's canonical base64 representation of exactly 32 bytes. Comparisons normalize both representations to the same bytes, and malformed/non-canonical base64 is rejected. This avoids treating the API's serialized `root_hash` as hex-only data.
+
+Important integration boundary: TON Center `runGetMethod` accepts a masterchain `seqno` for historical state queries, while its response also carries a `block_id` for the execution context. A concrete provider must correctly interpret the endpoint's block semantics; it must not blindly compare a shard block root hash with the masterchain root hash. The current provider interface remains an injected contract and no live HTTP provider is claimed.
