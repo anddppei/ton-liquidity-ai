@@ -25,6 +25,9 @@ export class InMemorySnapshotStore implements SnapshotStore {
   }
 
   set(poolId: string, snapshot: PoolSnapshot): void {
+    if (poolId !== snapshot.poolId) {
+      throw new TypeError("Snapshot store key must match snapshot.poolId");
+    }
     this.snapshots.set(poolId, { ...snapshot });
   }
 }
@@ -33,18 +36,21 @@ export type SnapshotAcceptance =
   | { accepted: true }
   | { accepted: false; reason: "capacity" | "stale" };
 
-/** Applies freshness and capacity rules before mutating the store. */
+/** Applies configuration, freshness, and capacity rules before mutating the store. */
 export function acceptSnapshot(
   snapshot: PoolSnapshot,
   store: SnapshotStore,
   maxSnapshots: number,
 ): SnapshotAcceptance {
-  if (!store.get(snapshot.poolId) && store.size >= maxSnapshots) {
-    return { accepted: false, reason: "capacity" };
+  if (!Number.isSafeInteger(maxSnapshots) || maxSnapshots < 1) {
+    throw new RangeError("maxSnapshots must be a positive safe integer");
   }
   const previous = store.get(snapshot.poolId);
   if (!isNewerSnapshot(snapshot.observedAt, previous?.observedAt)) {
     return { accepted: false, reason: "stale" };
+  }
+  if (!previous && store.size >= maxSnapshots) {
+    return { accepted: false, reason: "capacity" };
   }
   store.set(snapshot.poolId, snapshot);
   return { accepted: true };
