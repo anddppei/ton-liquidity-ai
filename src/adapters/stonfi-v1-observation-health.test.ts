@@ -36,7 +36,7 @@ function state(seqno: number, observedAt: string): StonV1VerifiedPoolState {
 function repository(states: StonV1VerifiedPoolState[]): StonV1StateRepository {
   return {
     append: async () => undefined,
-    latest: async () => states.at(-1),
+    latest: async () => states.length > 0 ? states[states.length - 1] : undefined,
     list: async () => states.map((item) => structuredClone(item)),
     close: async () => undefined,
   };
