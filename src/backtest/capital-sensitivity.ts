@@ -5,9 +5,9 @@ import type { FeeShareMode } from "./fee-allocation.js";
 export interface CapitalSensitivityPoint {
   capitalUsd: number;
   /** Initial position size divided by the lowest observed interval TVL. */
-  minimumTvlAllocationPercent: number;
+  allocationAtMinimumTvlPercent: number;
   /** Initial position size divided by the highest observed interval TVL. */
-  maximumTvlAllocationPercent: number;
+  allocationAtMaximumTvlPercent: number;
   status: "ready" | "blocked";
   result: ConstantProductBacktestResult | null;
   blockingReason: string | null;
@@ -49,17 +49,17 @@ export function analyzeConstantProductCapitalSensitivity(
   }
 
   const tvls = bars.map((bar) => bar.tvlUsd);
-  const minTvl = Math.min(...tvls);
-  const maxTvl = Math.max(...tvls);
+  const minTvl = tvls.reduce((minimum, value) => Math.min(minimum, value), Number.POSITIVE_INFINITY);
+  const maxTvl = tvls.reduce((maximum, value) => Math.max(maximum, value), Number.NEGATIVE_INFINITY);
   const scenarios = capitalLevelsUsd.map((capitalUsd): CapitalSensitivityPoint => {
-    const minimumTvlAllocationPercent = capitalUsd / minTvl * 100;
-    const maximumTvlAllocationPercent = capitalUsd / maxTvl * 100;
+    const allocationAtMinimumTvlPercent = capitalUsd / minTvl * 100;
+    const allocationAtMaximumTvlPercent = capitalUsd / maxTvl * 100;
     try {
       const result = backtestConstantProduct(capitalUsd, [...bars], exitCostUsd, options);
       return {
         capitalUsd,
-        minimumTvlAllocationPercent,
-        maximumTvlAllocationPercent,
+        allocationAtMinimumTvlPercent,
+        allocationAtMaximumTvlPercent,
         status: "ready",
         result,
         blockingReason: null,
@@ -67,8 +67,8 @@ export function analyzeConstantProductCapitalSensitivity(
     } catch (error) {
       return {
         capitalUsd,
-        minimumTvlAllocationPercent,
-        maximumTvlAllocationPercent,
+        allocationAtMinimumTvlPercent,
+        allocationAtMaximumTvlPercent,
         status: "blocked",
         result: null,
         blockingReason: error instanceof Error ? error.message : "Unknown backtest failure",
