@@ -179,3 +179,9 @@ Tests cover the valid join and reject cross-pool valuation, wrong DEX/volume ide
 Hardened `estimateStonV1FeeApr` with runtime consistency checks before annualization. It now rechecks both token-wallet ownership/address and exact reserve-plus-collected-fee accounting, verifies the LP fee fraction against the raw V1 fee integer and 10,000 divider, recomputes TVL from the valuation's token amounts and USD prices, and validates volume source-count/ID consistency. Regression tests cover tampered TVL, LP fee drift, wallet/reconciliation mismatches, and malformed consensus metadata.
 
 These checks defend against accidental or malicious mutation of typed objects between adapters. They do not authenticate TON Center or market-data providers, establish true source independence, or provide cryptographic state proofs.
+
+### Constant-product marked-equity risk diagnostics
+
+Extended the historical 50/50 full-range constant-product scenario backtest with chronological marked-equity risk outputs: maximum peak-to-trough drawdown in USD and percent, worst bar-to-bar marked PnL, and positive marked-interval rate. The equity path begins at initial capital and marks simplified LP principal plus cumulative attributable fees/rewards less cumulative position costs. The terminal mark includes the one-time exit cost in drawdown; that one-time cost is not assigned to a historical interval, so it is excluded from worst-interval PnL and positive-interval rate.
+
+The backtest now explicitly rejects non-finite intermediate or final arithmetic instead of returning Infinity/NaN risk or return metrics. Tests cover a loss path, recovery path, terminal exit cost and arithmetic overflow. These metrics inherit the existing fixed initial-capital/TVL fee-share proxy and bar-close sampling limitations; they are not transaction-level drawdown or a forecast.
