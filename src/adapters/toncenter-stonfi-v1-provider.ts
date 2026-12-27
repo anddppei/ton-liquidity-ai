@@ -165,7 +165,7 @@ export function createTonCenterStonV1ReadProvider(
       });
       const declaredLength = response.headers.get("content-length");
       if (declaredLength !== null) {
-        if (!/^\\d+$/.test(declaredLength) || Number(declaredLength) > maxResponseBytes) {
+        if (!/^\d+$/.test(declaredLength) || Number(declaredLength) > maxResponseBytes) {
           await response.body?.cancel();
           throw new Error(`TON Center response exceeds the ${maxResponseBytes}-byte limit`);
         }
