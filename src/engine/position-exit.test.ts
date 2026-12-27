@@ -47,6 +47,7 @@ test("aggregates both redeemed assets into one net position exit estimate", () =
   assert.ok(Math.abs(result.gasCostUsd! - 0.3) < 1e-12);
   assert.equal(result.totalExitCostUsd, result.slippageCostUsd! + result.gasCostUsd!);
   assert.equal(result.netProceedsUsd, token0.quote.netProceedsUsd + token1.quote.netProceedsUsd);
+  assert.ok(Math.abs(result.grossProceedsUsd! - result.totalExitCostUsd! - result.netProceedsUsd!) < 1e-9);
   assert.equal(result.netPnlUsd, result.netProceedsUsd! - 25);
   assert.equal(result.netReturnFraction, result.netPnlUsd! / 25);
 });
@@ -100,4 +101,14 @@ test("rejects duplicate tokens, invalid amounts and cost basis", () => {
     token1,
     initialCostBasisUsd: 0,
   }), /initialCostBasisUsd/);
+});
+
+test("rejects internally inconsistent quote accounting", () => {
+  const token0 = leg("TON", 10, 0.1);
+  const token1 = leg("GRAM", 20, 0.1);
+  assert.throws(() => assessConstantProductPositionExit({
+    token0: { ...token0, quote: { ...token0.quote, netProceedsUsd: token0.quote.netProceedsUsd + 1 } },
+    token1,
+    initialCostBasisUsd: 25,
+  }), /proceeds and exit costs are inconsistent/);
 });
