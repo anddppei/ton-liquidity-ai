@@ -86,3 +86,20 @@ Regime-conditional drawdown is calculated on the ordered subset of test interval
 Each regime receives a sample status. By default, at least 30 unique test intervals and 3 distinct folds are required before the regime is marked `sufficient`; both thresholds are configurable. This is a conservative reporting gate, not a statistical significance test. Also inspect fold-to-fold PnL dispersion and the number of positive folds; a positive aggregate result can conceal unstable or concentrated performance.
 
 The report's overall PnL totals include all unique out-of-sample test intervals. Regime-group totals include only intervals with a valid regime classification, so their sum can be lower when warm-up intervals are excluded. Test windows may not overlap. Fold metrics always use canonical source-history bars; supplied fold objects are checked for timestamps and boundaries, not trusted as an alternate source of financial values.
+
+
+## Deterministic constant-product stress scenarios
+
+`stressTestConstantProduct` re-runs the same validated historical bars with an explicit set of user/research-supplied multiplicative shocks. It reports baseline and stressed results plus deltas for LP value/return, HODL value, fees, costs, and LP-versus-HODL outperformance.
+
+Every scenario must provide:
+- `relativePriceRatioMultiplier`: multiplies each bar's entry-relative price ratio and therefore changes the modeled impermanent-loss mark.
+- `hodlValueMultiplier`: independently multiplies each bar's USD mark for the original 50/50 HODL basket.
+- `tvlMultiplier`: models liquidity withdrawal by scaling interval TVL.
+- `volumeMultiplier`: models activity decline by scaling interval volume.
+- `feeRateMultiplier`: scales the LP fee fraction; the canonical 0..0.1 fee-rate validation still applies.
+- `additionalExitCostUsd`: a one-time extra USD exit-cost assumption deducted from the stressed result.
+
+These factors are deliberately explicit and independent. A price-ratio shock alone does not determine the USD value of the two-token HODL basket, so the caller must supply both price-ratio and HODL-value assumptions. Do not treat illustrative factors as observed market history, probabilities, forecasts, or calibrated stress magnitudes.
+
+The scenario engine does not mutate source bars, invent observations, interpolate missing data, or bypass the canonical data-quality checks. A stressed TVL below the simulated capital allocation, an invalid shocked fee rate, or any other invalid stressed input blocks the scenario. The extra exit cost is only a transparent scalar proxy; it is not a transaction-level slippage, depth, gas, or exit-liquidity model. Do not use this tool as a live signal or as evidence that an LP position can be exited at the modeled price.
