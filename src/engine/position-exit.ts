@@ -61,7 +61,8 @@ function httpsSource(name: string, value: string): void {
 
 function approximatelyEqual(actual: number, expected: number): boolean {
   if (!Number.isFinite(actual) || !Number.isFinite(expected)) return false;
-  return Math.abs(actual - expected) <= 1e-9 * Math.max(1, Math.abs(actual), Math.abs(expected));
+  const scale = Math.max(Number.MIN_VALUE, Math.abs(actual), Math.abs(expected));
+  return Math.abs(actual - expected) <= 1e-9 * scale;
 }
 
 function validateLeg(name: string, leg: PositionExitLeg): void {
@@ -154,7 +155,8 @@ function validateLeg(name: string, leg: PositionExitLeg): void {
     "invariantBefore", "invariantAfter", "effectiveExecutionPrice", "reserveOutDepletionFraction", "curveImpactFraction",
     "feeImpactFraction", "totalPriceImpactFraction", "reserveShareFraction",
     "slippageCostUsd", "grossProceedsUsd"] as const;
-  if (reserveOutAfter <= 0 || invariantAfter < invariantBefore - 1e-10 * Math.max(1, invariantBefore)
+  const invariantTolerance = 1e-10 * Math.max(Number.MIN_VALUE, Math.abs(invariantBefore));
+  if (reserveOutAfter <= 0 || invariantAfter < invariantBefore - invariantTolerance
     || fields.some((field) => !approximatelyEqual(quote[field], expected[field]))
     || !approximatelyEqual(quote.estimatedExitCostUsd, expectedExitCost)
     || !approximatelyEqual(quote.netProceedsUsd, expectedNet)) {
