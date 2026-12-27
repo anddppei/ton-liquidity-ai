@@ -138,3 +138,10 @@ Added exact token-accounting reconciliation to `readVerifiedStonV1PoolState`. Fo
 
 The comparison uses `BigInt` exact arithmetic and rejects both wallet deficits and unexplained excess balances. Tests cover exact reconciliation, excess, deficit, and rejection of an otherwise identity-valid pool with inconsistent accounting. This invariant is specifically audited for STON.fi V1 and must not be generalized to V2 or other DEXs. It remains provider-reported state validation, not cryptographic proof verification; no live trading or ENTER authorization is added.
 
+
+
+### Jetton metadata provenance and exact atomic conversion
+
+Added `src/adapters/jetton-metadata.ts` with tests. Metadata is accepted only when its master address exactly matches the configured token, its resolver ID is allowlisted, its name/symbol and decimals are valid, and its timestamp is fresh and timezone-qualified. This is a trusted-resolver boundary, not a cryptographic proof or direct TEP-64 decoder. Arbitrary metadata URLs are not fetched, preventing untrusted on-chain URI values from becoming an SSRF/network-fetch path. The resolver must independently validate the TEP-64 content and any on-chain commitment before returning a candidate.
+
+The same module provides exact `BigInt` conversion from atomic Jetton amounts to decimal strings, with no floating-point rounding and explicit bounds. This should be preferred for raw reserve and balance normalization. It does not yet create a USD market snapshot; token prices, decimals provenance and RPC state proof still require independent validation.
