@@ -40,7 +40,7 @@ function canonicalHash(value: string, name: string): string {
 const MAX_RAW_AMOUNT = (1n << 256n) - 1n;
 
 function parseAtomic(value: string, name: string, allowZero: boolean): bigint {
-  const pattern = allowZero ? /^(0|[1-9]\\d*)$/ : /^[1-9]\\d*$/;
+  const pattern = allowZero ? /^(0|[1-9]\d*)$/ : /^[1-9]\d*$/;
   if (typeof value !== "string" || value.length > 78 || !pattern.test(value)) {
     return fail(`${name} must be a bounded ${allowZero ? "non-negative" : "positive"} atomic integer`);
   }
