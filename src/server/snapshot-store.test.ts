@@ -75,8 +75,8 @@ test("rejects invalid history retention configuration and mismatched keys", asyn
 
 test("rejects invalid capacity limits", async () => {
   const store = new InMemorySnapshotStore();
-  assert.throws(() => await acceptSnapshot(snapshot("2026-12-27T12:00:00Z"), store, 0), /positive safe integer/);
-  assert.throws(() => await acceptSnapshot(snapshot("2026-12-27T12:00:00Z"), store, 1.2), /positive safe integer/);
+  await assert.rejects(acceptSnapshot(snapshot("2026-12-27T12:00:00Z"), store, 0), /positive safe integer/);
+  await assert.rejects(acceptSnapshot(snapshot("2026-12-27T12:00:00Z"), store, 1.2), /positive safe integer/);
 });
 
 test("retains a bounded per-pool observation history in chronological order", async () => {
