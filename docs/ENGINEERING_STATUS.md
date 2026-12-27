@@ -245,3 +245,8 @@ Follow-up hardening: the one-shot observation flow checks the repository's curre
 ### STON.fi observation continuity diagnostics
 
 The one-shot observation result now surfaces continuity metadata derived only from the repository's committed transition: `sequenceGap`, `seqnoDelta`, and `elapsedMs`. The first observation has no prior transition and reports null delta/elapsed values. A valid forward transition with a seqno jump remains persisted but is explicitly marked as a gap; this preserves the audit record while preventing downstream monitoring from assuming uninterrupted coverage. This diagnostic does not establish shard-block completeness or TON finality.
+
+
+### Journal health and recovery visibility
+
+The STON.fi V1 local journal now exposes non-sensitive diagnostics for lifecycle state, retained history size, journal bytes, configured/remaining capacity, and latest retained masterchain seqno. Tests verify empty state, post-append counters, close status, and counters reconstructed after restart. The diagnostics intentionally omit paths, provider URLs, credentials, and raw snapshots. They are local counters, not distributed monitoring or backup verification; capacity exhaustion remains fail-closed and requires a separately reviewed archive/rotation procedure.
