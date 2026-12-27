@@ -16,15 +16,16 @@ export class InMemorySnapshotStore implements SnapshotStore {
   }
 
   get(poolId: string): PoolSnapshot | undefined {
-    return this.snapshots.get(poolId);
+    const snapshot = this.snapshots.get(poolId);
+    return snapshot ? { ...snapshot } : undefined;
   }
 
   list(): PoolSnapshot[] {
-    return [...this.snapshots.values()];
+    return [...this.snapshots.values()].map((snapshot) => ({ ...snapshot }));
   }
 
   set(poolId: string, snapshot: PoolSnapshot): void {
-    this.snapshots.set(poolId, snapshot);
+    this.snapshots.set(poolId, { ...snapshot });
   }
 }
 
