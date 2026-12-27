@@ -85,9 +85,24 @@ function validateAnchor(anchor: StonV1MasterchainAnchor, name: string): void {
   if (!Number.isSafeInteger(anchor.seqno) || anchor.seqno < 0) {
     throw new RangeError(`${name}.seqno must be a non-negative safe integer`);
   }
-  if (typeof anchor.rootHash !== "string" || !/^[0-9a-fA-F]{64}$/.test(anchor.rootHash)) {
-    throw new RangeError(`${name}.rootHash must be a 32-byte hexadecimal hash`);
+  if (typeof anchor.rootHash !== "string") {
+    throw new RangeError(`${name}.rootHash must be a 32-byte hexadecimal or base64 hash`);
   }
+  canonicalRootHash(anchor.rootHash, name);
+}
+
+function canonicalRootHash(value: string, name: string): string {
+  if (/^[0-9a-fA-F]{64}$/.test(value)) return value.toLowerCase();
+  // TON Center's ton.blockIdExt root_hash is commonly serialized as base64.
+  // Require a canonical encoding of exactly 32 bytes; Buffer.from alone is permissive.
+  if (!/^[A-Za-z0-9+/]{43}=$/.test(value)) {
+    throw new RangeError(`${name}.rootHash must be a 32-byte hexadecimal or base64 hash`);
+  }
+  const bytes = Buffer.from(value, "base64");
+  if (bytes.length !== 32 || bytes.toString("base64") !== value) {
+    throw new RangeError(`${name}.rootHash must be a canonical base64 encoding of 32 bytes`);
+  }
+  return bytes.toString("hex");
 }
 
 function sameAnchor(
@@ -97,7 +112,7 @@ function sameAnchor(
 ): void {
   validateAnchor(actual, name);
   if (actual.seqno !== expected.seqno
-    || actual.rootHash.toLowerCase() !== expected.rootHash.toLowerCase()) {
+    || canonicalRootHash(actual.rootHash, name) !== canonicalRootHash(expected.rootHash, "expected anchor")) {
     throw new Error(`${name} was not read at the pinned masterchain anchor`);
   }
 }
