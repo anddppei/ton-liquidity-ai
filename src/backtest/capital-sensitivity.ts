@@ -1,0 +1,87 @@
+import type { ConstantProductBar, ConstantProductBacktestResult } from "./constant-product.js";
+import { backtestConstantProduct } from "./constant-product.js";
+import type { FeeShareMode } from "./fee-allocation.js";
+
+export interface CapitalSensitivityPoint {
+  capitalUsd: number;
+  /** Initial position size divided by the lowest observed interval TVL. */
+  minimumTvlAllocationPercent: number;
+  /** Initial position size divided by the highest observed interval TVL. */
+  maximumTvlAllocationPercent: number;
+  status: "ready" | "blocked";
+  result: ConstantProductBacktestResult | null;
+  blockingReason: string | null;
+}
+
+export interface CapitalSensitivityReport {
+  status: "ready" | "partially_blocked" | "blocked";
+  scenarios: CapitalSensitivityPoint[];
+  readyScenarios: number;
+  blockedScenarios: number;
+}
+
+/**
+ * Re-runs one canonical history at several explicit position sizes.
+ * Each size is independently passed through the normal backtest/data-quality
+ * gates. A failed size remains visible as a blocked scenario.
+ */
+export function analyzeConstantProductCapitalSensitivity(
+  bars: readonly ConstantProductBar[],
+  capitalLevelsUsd: readonly number[],
+  exitCostUsd = 0,
+  options: { feeShareMode?: FeeShareMode } = {},
+): CapitalSensitivityReport {
+  if (bars.length === 0) throw new RangeError("At least one historical bar is required");
+  if (capitalLevelsUsd.length === 0) throw new RangeError("At least one capital level is required");
+  if (!Number.isFinite(exitCostUsd) || exitCostUsd < 0) {
+    throw new RangeError("exitCostUsd must be finite and non-negative");
+  }
+
+  let previousCapital = 0;
+  for (const capital of capitalLevelsUsd) {
+    if (!Number.isFinite(capital) || capital <= 0) {
+      throw new RangeError("Every capital level must be finite and greater than zero");
+    }
+    if (capital <= previousCapital) {
+      throw new RangeError("Capital levels must be strictly increasing and unique");
+    }
+    previousCapital = capital;
+  }
+
+  const tvls = bars.map((bar) => bar.tvlUsd);
+  const minTvl = Math.min(...tvls);
+  const maxTvl = Math.max(...tvls);
+  const scenarios = capitalLevelsUsd.map((capitalUsd): CapitalSensitivityPoint => {
+    const minimumTvlAllocationPercent = capitalUsd / minTvl * 100;
+    const maximumTvlAllocationPercent = capitalUsd / maxTvl * 100;
+    try {
+      const result = backtestConstantProduct(capitalUsd, [...bars], exitCostUsd, options);
+      return {
+        capitalUsd,
+        minimumTvlAllocationPercent,
+        maximumTvlAllocationPercent,
+        status: "ready",
+        result,
+        blockingReason: null,
+      };
+    } catch (error) {
+      return {
+        capitalUsd,
+        minimumTvlAllocationPercent,
+        maximumTvlAllocationPercent,
+        status: "blocked",
+        result: null,
+        blockingReason: error instanceof Error ? error.message : "Unknown backtest failure",
+      };
+    }
+  });
+
+  const readyScenarios = scenarios.filter((scenario) => scenario.status === "ready").length;
+  const blockedScenarios = scenarios.length - readyScenarios;
+  return {
+    status: readyScenarios === 0 ? "blocked" : blockedScenarios === 0 ? "ready" : "partially_blocked",
+    scenarios,
+    readyScenarios,
+    blockedScenarios,
+  };
+}
