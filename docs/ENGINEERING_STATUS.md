@@ -152,3 +152,10 @@ The same module provides exact `BigInt` conversion from atomic Jetton amounts to
 Added `src/adapters/token-usd-price.ts` with tests. The gate validates exact token-master identity, trusted source IDs, unique source IDs and provider groups, HTTPS source references, positive finite USD prices, timezone-qualified valid timestamps, freshness/future skew, and maximum deviation from a median consensus. Default minimum is three independent sources; policy controls the allowed deviation.
 
 The gate only assesses already retrieved and normalized observations. It does not fetch URLs, authenticate providers, or prove that distinct provider groups are economically independent. The operator-maintained trust registry must map each source to its actual upstream market-data origin. A missing, stale, correlated, or divergent price set must block USD valuation and downstream LP scoring. No live market source or automated trading path is configured by this change.
+
+
+### STON.fi V1 verified reserve USD valuation
+
+Added `src/adapters/stonfi-v1-valuation.ts` with tests. It requires the already reconciled STON.fi V1 pool state, trusted metadata assessments for both exact Jetton masters, and independent price consensus for both tokens. It checks token order/identity and a bounded timestamp skew across pool state, metadata, and all price observations, converts atomic reserves with the exact decimal-string helper, then calculates reserve TVL from USD prices.
+
+Only AMM reserves are valued; separately collected protocol fees are excluded from LP reserve TVL. The output deliberately is not a generic `PoolSnapshot`: 24h volume, rewards, APR and trading signal remain absent until separately validated sources are integrated. Final USD arithmetic uses finite JavaScript numbers, while token amounts remain exact decimal strings. This does not authenticate RPC or price providers and does not change paper-only mode or ENTER restrictions.
