@@ -105,3 +105,8 @@ Added `src/adapters/toncenter-stonfi-v1-provider.ts` using `@ton/core`. It calls
 TON Center's returned `block_id` is preserved as execution-block metadata and is not conflated with the masterchain anchor: the getter may execute against a basechain shard block. The adapter sends the selected masterchain seqno but cannot independently prove provider honesty or verify liteserver state proofs. The current implementation is concrete RPC transport + parsing, not trustless verification.
 
 The provider is not yet connected to scheduled ingestion, user-specific position discovery, dashboard endpoints, or automated decisions. It is read-only and STON.fi V1-only; no signing, burn, transaction submission, or live trading path was added.
+
+
+### LP redemption block-context audit trail
+
+`LpRedemptionObservation` and its assessment now optionally retain the requested masterchain seqno/root hash plus each getter's returned execution block ID. The STON.fi V1 read orchestrator attaches all four method/block pairs only when every read includes execution metadata; partial metadata fails closed. The generic LP redemption gate validates the structure and preserves a defensive copy. This improves traceability but does not turn provider-reported block metadata into cryptographic state proof.
