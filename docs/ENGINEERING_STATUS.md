@@ -210,3 +210,10 @@ This is an arithmetic-integrity check across in-memory adapter boundaries, not p
 ### Exit-route token identity binding
 
 Exit quotes now retain explicit DEX, pool, input-token, and output-token identity alongside the reserve/fee snapshot. The whole-position aggregator requires each quote's input token to match the exact token returned by LP redemption and its output token to match the declared common settlement asset. This prevents a mathematically valid quote for a different token pair from being silently attached to a position leg. Route identity is carried for auditability; it is not proof that the pool address, DEX contract, or provider observation is authentic. The caller must still resolve and verify those identities against trusted on-chain state. The two swap routes are not assumed to be the underlying LP pool.
+
+
+### Exit quote provenance and freshness retention
+
+Exit quote results now retain the original pool and price source URLs, both observation timestamps, the quote's as-of clock, and the maximum accepted age policies. Before whole-position aggregation, each leg revalidates HTTPS source syntax, timezone-qualified timestamps, exact age calculations, and that stale or excessively future-dated observations cannot be marked ready. This prevents accidental mutation of quote freshness fields or loss of source references between in-memory stages.
+
+The as-of clock and source URLs remain caller/provider-supplied metadata. They are not cryptographic attestations, authenticated provider identities, or proof that the observations remain current at the moment of execution. A structurally consistent quote remains research-only and must be refreshed and independently verified before any real-world transaction.
