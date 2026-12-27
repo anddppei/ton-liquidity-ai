@@ -65,3 +65,32 @@ test("STON.fi discovery rejects an excessive number of pool records", async () =
   });
   await assert.rejects(() => fetchStonPools(fetcher), /record limit/);
 });
+
+test("STON.fi discovery rejects a missing content type", async () => {
+  const fetcher: typeof fetch = async () => new Response(JSON.stringify({ pool_list: [] }), { status: 200 });
+  await assert.rejects(() => fetchStonPools(fetcher), /content type/);
+});
+test("STON.fi discovery enforces the byte limit while streaming", async () => {
+  const oversizedChunk = new Uint8Array(8 * 1024 * 1024 + 1);
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(oversizedChunk);
+      controller.close();
+    },
+  });
+  const fetcher: typeof fetch = async () => new Response(body, {
+    status: 200,
+    headers: { "content-type": "application/json" },
+  });
+  await assert.rejects(() => fetchStonPools(fetcher), /size limit/);
+});
+test("STON.fi discovery disables automatic redirects", async () => {
+  const fetcher: typeof fetch = async (_input, init) => {
+    assert.equal(init?.redirect, "error");
+    return new Response(JSON.stringify({ pool_list: [] }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+  };
+  assert.deepEqual(await fetchStonPools(fetcher), []);
+});
