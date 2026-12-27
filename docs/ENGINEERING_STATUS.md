@@ -69,3 +69,10 @@ The helper deliberately does not calculate LP redemption or infer LP-token balan
 Added `src/adapters/lp-redemption.ts` with focused tests. The validator binds a redemption observation to the expected DEX, pool ID, and exact token order; validates positive normalized LP supply/redemption amounts; computes the LP-supply share; and blocks stale/future or oversized observations. It is connected to `assessPositionExitFromRedemption`, which will not aggregate either swap leg when redemption is blocked.
 
 This is a structural and freshness gate, not provider authentication or proof of an executable/on-chain redemption. Redemption quantities must still come from a DEX-specific quote/decoder whose semantics are independently verified. The module deliberately does not derive token outputs from generic reserves or assume universal LP redemption math. No DEX redemption endpoint is currently wired to it.
+
+
+## STON.fi V1 expected-liquidity adapter
+
+Added `src/adapters/stonfi-v1-redemption.ts` with tests. It converts raw atomic-unit values from the official SDK V1 `PoolV1.getExpectedLiquidity` getter into the normalized LP redemption observation contract. It requires explicit pool/token identity, token and LP decimals, the user's LP amount, total LP supply, both expected token outputs, a timestamp, and a source URL. The generic LP redemption gate then applies freshness and position-share limits before the result can reach whole-position exit accounting.
+
+This is read-only normalization only: no SDK dependency, RPC call, wallet connection, burn transaction, or live provider integration was added. The adapter is V1-only; other STON.fi contract versions require their own independently verified implementation. The user LP balance, total supply, token decimals, getter outputs, and observation timestamp must be read from compatible chain state. Conversion uses JavaScript number arithmetic and is not suitable for arbitrary-precision financial settlement.
