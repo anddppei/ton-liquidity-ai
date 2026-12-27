@@ -1,4 +1,5 @@
 import type { PaperPosition } from "../domain/types.js";
+import type { PaperLedger } from "../paper/ledger.js";
 import type { PgPoolLike } from "./postgres-snapshot-store.js";
 
 interface PaperPositionRow {
@@ -18,7 +19,7 @@ function fromRow(row: PaperPositionRow): PaperPosition {
 }
 
 /** Durable paper-only ledger. It cannot submit, sign, or broadcast transactions. */
-export class PostgresPaperLedger {
+export class PostgresPaperLedger implements PaperLedger {
   constructor(private readonly pool: PgPoolLike) {}
 
   async listOpen(): Promise<PaperPosition[]> {
