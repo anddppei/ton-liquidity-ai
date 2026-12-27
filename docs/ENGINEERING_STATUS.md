@@ -53,3 +53,10 @@ The scenario engine delegates both baseline and shocked histories to the canonic
 Added `src/engine/exit-quote.ts` and focused tests. The model calculates constant-product swap output from explicit reserves and an exact normalized input amount, separates curve impact from fee impact, estimates USD slippage from an independently timestamped output-token price, adds explicit gas cost, and blocks stale observations, excessive reserve-share usage, excessive total impact, and uneconomic gas. It requires HTTPS source identifiers and explicit policy thresholds.
 
 This is a swap-only research quote, not an LP redemption calculator or executable DEX quote. It is not connected to live ingestion and does not change the unconditional ENTER block. Production integration still requires verified reserve semantics, token decimals, LP redemption amounts, routing, chain gas estimates, and transaction-level simulation.
+
+
+## Whole-position exit economics
+
+Added `src/engine/position-exit.ts` with tests. It combines the token0 and token1 swap quotes after a verified DEX-specific adapter supplies exact normalized redemption quantities. The aggregation requires both legs to settle into the same asset, checks exact quote/input amount correspondence and quote accounting consistency, and reports spot-marked gross proceeds, slippage, gas, total exit costs, net proceeds, and net PnL/return versus an explicit USD cost basis. Either blocked leg blocks the complete estimate and returns null PnL fields.
+
+The helper deliberately does not calculate LP redemption or infer LP-token balances from generic pool reserves. DEX-specific redemption semantics, token decimals, route construction, and transaction-level execution still require verified adapters. Gas estimates must not be double-counted when both legs are part of one transaction. This is a research-only accounting layer and does not change paper-only mode or the ENTER gate.
