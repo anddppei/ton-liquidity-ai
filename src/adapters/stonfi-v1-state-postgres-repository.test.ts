@@ -117,11 +117,11 @@ test("rolls back history and head together when a transaction step fails", async
   await repository.close();
 });
 
-test("rejects duplicate seqno, foreign pool, and writes after close", async () => {
+test("rejects conflicting seqno payloads, foreign pool, and writes after close", async () => {
   const pool = new MemoryPgPool();
   const repository = new PostgresStonV1StateRepository(pool, { poolAddress: "pool-address" });
   await repository.append(state(100, 0, "a"));
-  await assert.rejects(repository.append(state(100, 1, "a")), /duplicate masterchain snapshot/);
+  await assert.rejects(repository.append(state(100, 1, "a")), /conflicting STON.fi V1 observation/);
   const foreign = state(101, 1, "b");
   foreign.poolAddress = "other-pool";
   foreign.token0WalletAudit.ownerAddress = "other-pool";
