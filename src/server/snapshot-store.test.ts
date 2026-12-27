@@ -9,32 +9,32 @@ const snapshot = (observedAt: string, poolId = "pool-1"): PoolSnapshot => ({
   feeRate: 0.002, observedAt, source: "https://api.ston.fi/v1/pools",
 });
 
-test("stores the first snapshot and advances only to newer observations", () => {
+test("stores the first snapshot and advances only to newer observations", async () => {
   const store = new InMemorySnapshotStore();
-  assert.deepEqual(acceptSnapshot(snapshot("2026-12-27T12:00:00Z"), store, 2), { accepted: true });
-  assert.deepEqual(acceptSnapshot(snapshot("2026-12-27T12:00:01Z"), store, 2), { accepted: true });
+  assert.deepEqual(await acceptSnapshot(snapshot("2026-12-27T12:00:00Z"), store, 2), { accepted: true });
+  assert.deepEqual(await acceptSnapshot(snapshot("2026-12-27T12:00:01Z"), store, 2), { accepted: true });
   assert.equal(store.get("pool-1")?.observedAt, "2026-12-27T12:00:01Z");
 });
 
-test("rejects duplicate and out-of-order snapshots without replacing current state or history", () => {
+test("rejects duplicate and out-of-order snapshots without replacing current state or history", async () => {
   const store = new InMemorySnapshotStore();
   const current = snapshot("2026-12-27T12:00:01Z");
   store.set(current.poolId, current);
-  assert.deepEqual(acceptSnapshot(snapshot(current.observedAt), store, 2), { accepted: false, reason: "stale" });
-  assert.deepEqual(acceptSnapshot(snapshot("2026-12-27T11:59:59Z"), store, 2), { accepted: false, reason: "stale" });
+  assert.deepEqual(await acceptSnapshot(snapshot(current.observedAt), store, 2), { accepted: false, reason: "stale" });
+  assert.deepEqual(await acceptSnapshot(snapshot("2026-12-27T11:59:59Z"), store, 2), { accepted: false, reason: "stale" });
   assert.equal(store.get("pool-1")?.observedAt, current.observedAt);
   assert.equal(store.history("pool-1").length, 1);
 });
 
-test("enforces capacity for new pools but permits updates to tracked pools", () => {
+test("enforces capacity for new pools but permits updates to tracked pools", async () => {
   const store = new InMemorySnapshotStore();
   store.set("pool-1", snapshot("2026-12-27T12:00:00Z"));
-  assert.deepEqual(acceptSnapshot(snapshot("2026-12-27T12:00:01Z", "pool-1"), store, 1), { accepted: true });
-  assert.deepEqual(acceptSnapshot(snapshot("2026-12-27T12:00:00Z", "pool-2"), store, 1), { accepted: false, reason: "capacity" });
+  assert.deepEqual(await acceptSnapshot(snapshot("2026-12-27T12:00:01Z", "pool-1"), store, 1), { accepted: true });
+  assert.deepEqual(await acceptSnapshot(snapshot("2026-12-27T12:00:00Z", "pool-2"), store, 1), { accepted: false, reason: "capacity" });
   assert.equal(store.size, 1);
 });
 
-test("isolates latest snapshots and history from caller mutations", () => {
+test("isolates latest snapshots and history from caller mutations", async () => {
   const store = new InMemorySnapshotStore();
   const original = snapshot("2026-12-27T12:00:00Z");
   store.set(original.poolId, original);
@@ -51,7 +51,7 @@ test("isolates latest snapshots and history from caller mutations", () => {
   assert.equal(store.history("pool-1")[0]?.tvlUsd, 100_000);
 });
 
-test("keeps bounded per-pool history and returns the newest requested observations", () => {
+test("keeps bounded per-pool history and returns the newest requested observations", async () => {
   const store = new InMemorySnapshotStore(2);
   store.set("pool-1", snapshot("2026-12-27T12:00:00Z"));
   store.set("pool-1", snapshot("2026-12-27T12:00:01Z"));
@@ -66,24 +66,24 @@ test("keeps bounded per-pool history and returns the newest requested observatio
   assert.equal(store.history("pool-1", Number.NaN).length, 0);
 });
 
-test("rejects invalid history retention configuration and mismatched keys", () => {
+test("rejects invalid history retention configuration and mismatched keys", async () => {
   assert.throws(() => new InMemorySnapshotStore(0), /positive safe integer/);
   assert.throws(() => new InMemorySnapshotStore(1.5), /positive safe integer/);
   const store = new InMemorySnapshotStore();
   assert.throws(() => store.set("wrong-key", snapshot("2026-12-27T12:00:00Z")), /must match/);
 });
 
-test("rejects invalid capacity limits", () => {
+test("rejects invalid capacity limits", async () => {
   const store = new InMemorySnapshotStore();
-  assert.throws(() => acceptSnapshot(snapshot("2026-12-27T12:00:00Z"), store, 0), /positive safe integer/);
-  assert.throws(() => acceptSnapshot(snapshot("2026-12-27T12:00:00Z"), store, 1.2), /positive safe integer/);
+  assert.throws(() => await acceptSnapshot(snapshot("2026-12-27T12:00:00Z"), store, 0), /positive safe integer/);
+  assert.throws(() => await acceptSnapshot(snapshot("2026-12-27T12:00:00Z"), store, 1.2), /positive safe integer/);
 });
 
-test("retains a bounded per-pool observation history in chronological order", () => {
+test("retains a bounded per-pool observation history in chronological order", async () => {
   const store = new InMemorySnapshotStore(2);
   for (const second of [0, 1, 2]) {
     const timestamp = `2026-12-27T12:00:0${second}Z`;
-    assert.deepEqual(acceptSnapshot(snapshot(timestamp), store, 1), { accepted: true });
+    assert.deepEqual(await acceptSnapshot(snapshot(timestamp), store, 1), { accepted: true });
   }
   assert.deepEqual(store.history("pool-1").map((entry) => entry.observedAt), [
     "2026-12-27T12:00:01Z",
@@ -93,7 +93,7 @@ test("retains a bounded per-pool observation history in chronological order", ()
   assert.deepEqual(store.history("missing-pool"), []);
 });
 
-test("history results are defensive copies and invalid history limits fail closed", () => {
+test("history results are defensive copies and invalid history limits fail closed", async () => {
   const store = new InMemorySnapshotStore(2);
   store.set("pool-1", snapshot("2026-12-27T12:00:00Z"));
   const history = store.history("pool-1");
@@ -104,26 +104,26 @@ test("history results are defensive copies and invalid history limits fail close
   assert.deepEqual(store.history("pool-1", -1), []);
 });
 
-test("rejects invalid per-pool history capacities", () => {
+test("rejects invalid per-pool history capacities", async () => {
   for (const limit of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
     assert.throws(() => new InMemorySnapshotStore(limit), /positive safe integer/);
   }
 });
 
 
-test("store-level accept is the atomic freshness and capacity boundary", () => {
+test("store-level accept is the atomic freshness and capacity boundary", async () => {
   const store = new InMemorySnapshotStore();
-  assert.deepEqual(store.accept(snapshot("2026-12-27T12:00:00Z"), 1), { accepted: true });
-  assert.deepEqual(store.accept(snapshot("2026-12-27T12:00:00Z"), 1), { accepted: false, reason: "stale" });
-  assert.deepEqual(store.accept(snapshot("2026-12-27T12:00:01Z", "pool-2"), 1), { accepted: false, reason: "capacity" });
-  assert.deepEqual(store.accept(snapshot("2026-12-27T12:00:01Z"), 1), { accepted: true });
+  assert.deepEqual(await store.accept(snapshot("2026-12-27T12:00:00Z"), 1), { accepted: true });
+  assert.deepEqual(await store.accept(snapshot("2026-12-27T12:00:00Z"), 1), { accepted: false, reason: "stale" });
+  assert.deepEqual(await store.accept(snapshot("2026-12-27T12:00:01Z", "pool-2"), 1), { accepted: false, reason: "capacity" });
+  assert.deepEqual(await store.accept(snapshot("2026-12-27T12:00:01Z"), 1), { accepted: true });
   assert.equal(store.size, 1);
   assert.deepEqual(store.history("pool-1").map((item) => item.observedAt), [
     "2026-12-27T12:00:00Z", "2026-12-27T12:00:01Z",
   ]);
 });
 
-test("low-level set rejects duplicate and out-of-order observations", () => {
+test("low-level set rejects duplicate and out-of-order observations", async () => {
   const store = new InMemorySnapshotStore();
   store.set("pool-1", snapshot("2026-12-27T12:00:01Z"));
   assert.throws(() => store.set("pool-1", snapshot("2026-12-27T12:00:01Z")), /strictly newer/);
