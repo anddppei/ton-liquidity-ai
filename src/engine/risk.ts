@@ -21,6 +21,7 @@ export function assessPoolRisk(pool: PoolSnapshot): RiskAssessment {
   else if (!Number.isFinite(pool.volatility30d) || pool.volatility30d < 0) { score += 25; warnings.push("Invalid volatility input"); }
   else if (pool.volatility30d > 100) { score += 25; warnings.push("Extremely high reported volatility"); }
   if (pool.dex === "unknown") { score += 10; warnings.push("DEX source is not verified"); }
+  if (pool.poolCurve === "unknown") { score += 20; warnings.push("Pool curve is not verified"); }
 
   score = Math.min(100, score);
   const confidence = score >= 60 ? "low" : score >= 30 ? "medium" : "high";
