@@ -24,7 +24,7 @@ test("accepts valid chronological history", () => {
 });
 
 test("blocks timezone-less, malformed, duplicate, and unordered timestamps", () => {
-  for (const timestamp of ["2026-01-01T00:00:00", "not-a-date"]) {
+  for (const timestamp of ["2026-01-01T00:00:00", "2026-02-30T00:00:00.000Z", "2026-01-01T25:00:00.000Z", "not-a-date"]) {
     const report = inspectConstantProductHistory([{ ...bar, timestamp }], 1_000);
     assert.equal(report.status, "blocked");
     assert.ok(report.issues.some((issue) => issue.code === "invalid_timestamp"));
