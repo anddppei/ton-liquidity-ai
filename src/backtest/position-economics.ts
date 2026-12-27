@@ -35,6 +35,10 @@ export function summarizePositionEconomics(
 
   const values = [
     backtest.initialCapitalUsd,
+    backtest.finalIlPercentVsHodl,
+    backtest.lpReturnPercent,
+    backtest.hodlReturnPercent,
+    backtest.outperformanceUsd,
     backtest.finalLpValueUsd,
     backtest.finalHodlValueUsd,
     backtest.feesEarnedUsd,
@@ -47,6 +51,7 @@ export function summarizePositionEconomics(
       backtest.initialCapitalUsd <= 0 ||
       backtest.finalLpValueUsd < 0 ||
       backtest.finalHodlValueUsd < 0 ||
+      backtest.finalIlPercentVsHodl < 0 || backtest.finalIlPercentVsHodl > 100 ||
       backtest.feesEarnedUsd < 0 ||
       backtest.rewardsEarnedUsd < 0 ||
       backtest.operatingCostsUsd < 0 ||
@@ -54,6 +59,22 @@ export function summarizePositionEconomics(
       Math.abs(backtest.costsUsd - (backtest.operatingCostsUsd + backtest.exitCostUsd)) >
         1e-9 * Math.max(1, backtest.costsUsd)) {
     throw new RangeError("Backtest result contains invalid or inconsistent position economics");
+  }
+
+  const expectedFinalLpValue = backtest.finalHodlValueUsd *
+    (1 - backtest.finalIlPercentVsHodl / 100) + backtest.feesEarnedUsd +
+    backtest.rewardsEarnedUsd - backtest.costsUsd;
+  const expectedLpReturn = (backtest.finalLpValueUsd / backtest.initialCapitalUsd - 1) * 100;
+  const expectedHodlReturn = (backtest.finalHodlValueUsd / backtest.initialCapitalUsd - 1) * 100;
+  const expectedOutperformance = backtest.finalLpValueUsd - backtest.finalHodlValueUsd;
+  const close = (actual: number, expected: number) =>
+    Number.isFinite(expected) && Math.abs(actual - expected) <=
+      1e-9 * Math.max(1, Math.abs(actual), Math.abs(expected));
+  if (!close(backtest.finalLpValueUsd, expectedFinalLpValue) ||
+      !close(backtest.lpReturnPercent, expectedLpReturn) ||
+      !close(backtest.hodlReturnPercent, expectedHodlReturn) ||
+      !close(backtest.outperformanceUsd, expectedOutperformance)) {
+    throw new RangeError("Backtest result arithmetic is inconsistent");
   }
 
   const totalCashOutlayUsd = backtest.initialCapitalUsd + entryCostUsd;
