@@ -1,0 +1,20 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { normalizeStonPool, type StonPoolRecord } from "./stonfi.js";
+
+const raw: StonPoolRecord = {
+  address: "pool-address", token0_address: "token-a", token1_address: "token-b",
+  lp_fee: "30", lp_total_supply_usd: "100000", volume_24h_usd: "25000", deprecated: false,
+};
+
+test("STON.fi normalization requires explicit fee unit resolver", () => {
+  const snapshot = normalizeStonPool(raw, () => 0.003);
+  assert.equal(snapshot.feeRate, 0.003);
+  assert.equal(snapshot.tvlUsd, 100000);
+});
+test("STON.fi normalization rejects missing USD TVL", () => {
+  assert.throws(() => normalizeStonPool({ ...raw, lp_total_supply_usd: null }, () => 0.003), /TVL/);
+});
+test("STON.fi normalization rejects unresolved fee units", () => {
+  assert.throws(() => normalizeStonPool(raw, () => null), /fee/);
+});
