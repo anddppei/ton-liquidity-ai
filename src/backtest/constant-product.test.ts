@@ -31,3 +31,6 @@ test("backtest rejects unordered history", () => {
 test("backtest rejects zero TVL", () => {
   assert.throws(() => backtestConstantProduct(1_000, [{ ...bar, tvlUsd: 0 }]), /tvlUsd/);
 });
+test("backtest rejects paper allocation larger than pool TVL", () => {
+  assert.throws(() => backtestConstantProduct(200_000, [bar]), /cannot exceed pool TVL/);
+});
