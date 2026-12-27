@@ -3,9 +3,20 @@ import type { StonV1StateTransition } from "./stonfi-v1-state-sequence.js";
 
 /**
  * Async persistence boundary for one STON.fi V1 pool's verified observations.
- * Implementations must preserve append order and validate a new state against
- * the latest committed state before making it visible. Reads are asynchronous
- * so remote databases do not need a synchronous cache-shaped API.
+ *
+ * Contract:
+ * - append validates the first snapshot or the forward transition from the
+ *   latest committed state; rejected writes must not change visible history.
+ * - a successful append is durable before it becomes visible to readers.
+ * - concurrent appends are serialized in invocation order for this repository.
+ * - latest and list return defensive copies, never mutable storage references.
+ * - list is bounded by the implementation's configured retention and returns
+ *   retained observations in chronological ascending order (oldest first).
+ * - close is idempotent, drains accepted writes, and prevents later appends.
+ *
+ * Implementations must scope one repository to one pool address. Remote
+ * implementations must lock per pool and atomically commit history and head.
+ * Reads are asynchronous so remote databases do not need a synchronous cache API.
  */
 export interface StonV1StateRepository {
   append(state: StonV1VerifiedPoolState): Promise<StonV1StateTransition | undefined>;
