@@ -156,7 +156,7 @@ test("write failure faults the instance and prevents further mutation", async (t
   const { mkdir } = await import("node:fs/promises");
   await mkdir(path);
   await assert.rejects(journal.append(state(101, 1, "b")), /write\/sync failed/);
-  await assert.rejects(journal.append(state(102, 2, "c")), /instance is faulted/);
+  await assert.rejects(journal.append(state(102, 2, "c")), /journal is faulted/);
   assert.equal(journal.size, 1);
   await journal.close();
 });
