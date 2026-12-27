@@ -23,6 +23,8 @@ export interface ConstantProductExitQuotePolicy {
 }
 
 export interface ConstantProductExitQuote {
+  /** Exact normalized input amount used to produce this quote. */
+  amountIn: number;
   status: "ready" | "blocked";
   amountOut: number;
   spotAmountOut: number;
@@ -32,6 +34,7 @@ export interface ConstantProductExitQuote {
   totalPriceImpactFraction: number;
   reserveShareFraction: number;
   slippageCostUsd: number;
+  grossProceedsUsd: number;
   gasCostUsd: number;
   estimatedExitCostUsd: number;
   netProceedsUsd: number;
@@ -133,6 +136,7 @@ export function quoteConstantProductExit(
   if (netProceedsUsd <= 0) reasons.push("Estimated gas cost consumes all quoted output value");
 
   return {
+    amountIn: input.amountIn,
     status: reasons.length === 0 ? "ready" : "blocked",
     amountOut,
     spotAmountOut,
@@ -142,6 +146,7 @@ export function quoteConstantProductExit(
     totalPriceImpactFraction,
     reserveShareFraction,
     slippageCostUsd,
+    grossProceedsUsd,
     gasCostUsd,
     estimatedExitCostUsd: slippageCostUsd + gasCostUsd,
     netProceedsUsd,
