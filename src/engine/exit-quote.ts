@@ -97,7 +97,10 @@ export function quoteConstantProductExit(
   policy: ConstantProductExitQuotePolicy,
   gasCostUsd: number,
 ): ConstantProductExitQuote {
-  for (const [name, value] of Object.entries({ dex: input.dex, poolId: input.poolId, tokenIn: input.tokenIn, tokenOut: input.tokenOut })) {\n    if (typeof value !== "string" || !value.trim()) throw new RangeError(name + " must not be empty");\n  }\n  if (input.tokenIn === input.tokenOut) throw new RangeError("tokenIn and tokenOut must be distinct");\n  positive("amountIn", input.amountIn);
+  for (const [name, value] of Object.entries({ dex: input.dex, poolId: input.poolId, tokenIn: input.tokenIn, tokenOut: input.tokenOut })) {
+    if (typeof value !== "string" || !value.trim()) throw new RangeError(name + " must not be empty");
+  }
+  if (input.tokenIn === input.tokenOut) throw new RangeError("tokenIn and tokenOut must be distinct");\n  positive("amountIn", input.amountIn);
   positive("reserveIn", input.reserveIn);
   positive("reserveOut", input.reserveOut);
   if (!Number.isFinite(input.feeRate) || input.feeRate < 0 || input.feeRate > 0.1) {
