@@ -40,6 +40,14 @@ export interface ConstantProductExitQuote {
   reserveOut: number;
   feeRate: number;
   tokenOutPriceUsd: number;
+  /** Original observation provenance and the policy clock used to assess freshness. */
+  source: string;
+  priceSource: string;
+  observedAt: string;
+  priceObservedAt: string;
+  asOfMs: number;
+  maxQuoteAgeMs: number;
+  maxPriceAgeMs: number;
   status: "ready" | "blocked";
   amountOut: number;
   spotAmountOut: number;
@@ -164,6 +172,13 @@ export function quoteConstantProductExit(
     reserveOut: input.reserveOut,
     feeRate: input.feeRate,
     tokenOutPriceUsd: input.tokenOutPriceUsd,
+    source: input.source,
+    priceSource: input.priceSource,
+    observedAt: input.observedAt,
+    priceObservedAt: input.priceObservedAt,
+    asOfMs: nowMs,
+    maxQuoteAgeMs: policy.maxQuoteAgeMs,
+    maxPriceAgeMs: policy.maxPriceAgeMs,
     status: reasons.length === 0 ? "ready" : "blocked",
     amountOut,
     spotAmountOut,
