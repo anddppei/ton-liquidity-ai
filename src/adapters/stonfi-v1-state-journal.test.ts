@@ -141,6 +141,7 @@ test("close rejects new appends while draining operations already accepted", asy
   const journal = await FileStonV1StateJournal.open(path);
   const accepted = journal.append(state(100, 0, "a"));
   const closing = journal.close();
+  assert.equal(journal.close(), closing, "repeated close calls must share one shutdown operation");
   await assert.rejects(journal.append(state(101, 1, "b")), /closing or closed/);
   await accepted;
   await closing;
