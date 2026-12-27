@@ -205,3 +205,8 @@ Added `src/backtest/fee-allocation.ts` with two explicit modes: legacy `fixed_in
 Constant-product exit quotes now retain the reserve balances, fee fraction, and output-token USD price used by the calculation. Before combining two legs into a position-level proceeds/PnL estimate, the aggregator independently recomputes the constant-product output, spot output, fee, curve/fee/total impact, reserve share, USD slippage, gross proceeds, and net proceeds from those retained inputs. It rejects mutated or internally inconsistent quote fields and rejects contradictions between a quote's ready/blocked status and its reason list.
 
 This is an arithmetic-integrity check across in-memory adapter boundaries, not provider authentication, state-proof verification, or a guarantee that a quote remains executable. Freshness limits and provenance still originate in the quote creator; callers must not treat a structurally consistent quote as live execution authorization.
+
+
+### Exit-route token identity binding
+
+Exit quotes now retain explicit DEX, pool, input-token, and output-token identity alongside the reserve/fee snapshot. The whole-position aggregator requires each quote's input token to match the exact token returned by LP redemption and its output token to match the declared common settlement asset. This prevents a mathematically valid quote for a different token pair from being silently attached to a position leg. Route identity is carried for auditability; it is not proof that the pool address, DEX contract, or provider observation is authentic. The caller must still resolve and verify those identities against trusted on-chain state. The two swap routes are not assumed to be the underlying LP pool.
