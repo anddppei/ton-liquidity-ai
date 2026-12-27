@@ -4,7 +4,7 @@ import type { StonV1VerifiedPoolState } from "./stonfi-v1-pool-state.js";
 import type { StonV1PoolUsdValuation } from "./stonfi-v1-valuation.js";
 
 function positiveDecimal(value: string, label: string): number {
-  if (typeof value !== "string" || !/^(?:0|[1-9]\\d*)(?:\\.\\d+)?$/.test(value)) {
+  if (typeof value !== "string" || !/^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(value)) {
     throw new RangeError(`${label} must be a canonical decimal string`);
   }
   const parsed = Number(value);
@@ -29,9 +29,9 @@ function verifyWalletAccounting(
     || reconciliation.collectedProtocolFeeRaw !== collectedRaw) {
     throw new Error(`${side} wallet audit and reserve reconciliation are inconsistent`);
   }
-  if (!/^(0|[1-9]\\d*)$/.test(reserveRaw)
-    || !/^(0|[1-9]\\d*)$/.test(collectedRaw)
-    || !/^(0|[1-9]\\d*)$/.test(audit.balanceRaw)) {
+  if (!/^(0|[1-9]\d*)$/.test(reserveRaw)
+    || !/^(0|[1-9]\d*)$/.test(collectedRaw)
+    || !/^(0|[1-9]\d*)$/.test(audit.balanceRaw)) {
     throw new RangeError(`${side} wallet accounting must use atomic integer strings`);
   }
   if (BigInt(reserveRaw) + BigInt(collectedRaw) !== BigInt(audit.balanceRaw)
@@ -96,7 +96,7 @@ export function estimateStonV1FeeApr(input: {
     throw new Error("Volume consensus must be internally consistent for the exact STON.fi pool ID");
   }
 
-  if (!/^(0|[1-9]\\d*)$/.test(pool.lpFeeRaw)) {
+  if (!/^(0|[1-9]\d*)$/.test(pool.lpFeeRaw)) {
     throw new RangeError("Verified STON.fi V1 LP fee raw value is invalid");
   }
   const lpFeeRaw = BigInt(pool.lpFeeRaw);
