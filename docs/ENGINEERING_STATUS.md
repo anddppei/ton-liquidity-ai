@@ -193,3 +193,8 @@ Stress-test output now compares baseline and stressed marked-equity risk as well
 ### Full-cost LP position accounting
 
 The constant-product backtest now exposes operating costs and one-time exit cost as separate result fields, while retaining the aggregate costs field for compatibility. Added `summarizePositionEconomics` to account for a one-time entry cost paid in addition to deployed principal. It reports total cash outlay, net LP PnL/return on total outlay, HODL net comparison, fees, rewards, operating/entry/exit costs and LP-vs-HODL outperformance. It validates cost-breakdown consistency and rejects non-finite arithmetic. This remains a historical accounting layer; it does not source or validate actual execution costs.
+
+
+### Chronological dynamic fee-share sensitivity
+
+Added `src/backtest/fee-allocation.ts` with two explicit modes: legacy `fixed_initial_capital` and opt-in `dynamic_marked_equity`. Dynamic mode uses prior-interval marked LP equity (including prior accrued fees/rewards net of costs) as the next interval's fee-share capital; the first interval starts at initial capital, so same-bar end marks cannot leak into fee calculations. Both constant-product backtest and walk-forward regime evaluator use the same allocation helper. Walk-forward fee-share state is calculated chronologically over canonical source history before OOS interval attribution, not reset at fold boundaries. The selected mode is reported in backtest results. Invalid inputs, non-finite arithmetic, or modeled share capital above interval TVL fail closed. Dynamic mode is a sensitivity/reinvestment proxy, not verified LP-token ownership or actual fee compounding; fixed mode remains the default.
