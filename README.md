@@ -12,6 +12,7 @@ TON DEX liquidity research, pool scoring, and paper-position tracking.
 - Research signals: `ENTER` / `NO_ACTION`.
 - Paper position ledger interface.
 - HTTP API for health, dashboard, and snapshot ingestion.
+- Historical 50/50 constant-product LP scenario backtester with HODL comparison and explicit cost accounting.
 - Unit tests and GitHub Actions CI.
 
 ## Safety defaults
