@@ -62,7 +62,7 @@ test("rejects malformed reserves and fee components outside the documented divid
       value: { ...value, reserve0Raw: "0" },
     }),
   });
-  await assert.rejects(readStonV1PoolState({ provider: zeroReserve, poolAddress: "pool" }), /reserve0Raw must be positive/);
+  await assert.rejects(readStonV1PoolState({ provider: zeroReserve, poolAddress: "pool" }), /reserve0Raw must be a bounded positive atomic integer string/);
 
   const invalidFee = makeProvider({
     getPoolData: async (_pool, seqno) => ({
