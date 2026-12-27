@@ -13,6 +13,7 @@ export type StonV1ObservationResult =
       observedAt: string;
       sequenceGap: boolean;
       seqnoDelta: number | null;
+      skippedMasterchainBlocks: number | null;
       elapsedMs: number | null;
     }
   | {
@@ -70,6 +71,7 @@ export async function observeStonV1PoolOnce(input: {
       observedAt: state.observedAt,
       sequenceGap: transition !== undefined && transition.seqnoDelta > 1,
       seqnoDelta: transition?.seqnoDelta ?? null,
+      skippedMasterchainBlocks: transition ? Math.max(0, transition.seqnoDelta - 1) : null,
       elapsedMs: transition?.elapsedMs ?? null,
     };
   } catch {
