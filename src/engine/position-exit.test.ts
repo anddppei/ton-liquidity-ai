@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { quoteConstantProductExit } from "./exit-quote.js";
-import { assessConstantProductPositionExit, type PositionExitLeg } from "./position-exit.js";
+import { assessConstantProductPositionExit, assessPositionExitFromRedemption, type PositionExitLeg } from "./position-exit.js";
+import { assessLpRedemption } from "../adapters/lp-redemption.js";
 
 const nowMs = Date.parse("2026-12-27T12:00:00.000Z");
 const policy = {
@@ -111,4 +112,72 @@ test("rejects internally inconsistent quote accounting", () => {
     token1,
     initialCostBasisUsd: 25,
   }), /proceeds and exit costs are inconsistent/);
+});
+
+test("connects a ready DEX redemption observation to exact two-leg exit quotes", () => {
+  const redemption = assessLpRedemption({
+    dex: "stonfi",
+    poolId: "pool-1",
+    token0: "TON",
+    token1: "GRAM",
+    lpTokenAmount: 10,
+    totalLpSupply: 1_000,
+    redeemedToken0Amount: 10,
+    redeemedToken1Amount: 20,
+    observedAt: new Date(nowMs).toISOString(),
+    source: "https://api.ston.fi/pools/pool-1",
+  }, {
+    dex: "stonfi",
+    poolId: "pool-1",
+    token0: "TON",
+    token1: "GRAM",
+  }, {
+    nowMs,
+    maxObservationAgeMs: 60_000,
+    maxPositionShareFraction: 0.05,
+  });
+  const result = assessPositionExitFromRedemption(
+    redemption,
+    "USDT",
+    leg("TON", 10, 0.1).quote,
+    leg("GRAM", 20, 0.2).quote,
+    25,
+  );
+  assert.equal(result.status, "ready");
+  assert.equal(result.netProceedsUsd, leg("TON", 10, 0.1).quote.netProceedsUsd
+    + leg("GRAM", 20, 0.2).quote.netProceedsUsd);
+});
+
+test("blocked redemption prevents position exit aggregation", () => {
+  const redemption = assessLpRedemption({
+    dex: "stonfi",
+    poolId: "pool-1",
+    token0: "TON",
+    token1: "GRAM",
+    lpTokenAmount: 100,
+    totalLpSupply: 1_000,
+    redeemedToken0Amount: 10,
+    redeemedToken1Amount: 20,
+    observedAt: new Date(nowMs).toISOString(),
+    source: "https://api.ston.fi/pools/pool-1",
+  }, {
+    dex: "stonfi",
+    poolId: "pool-1",
+    token0: "TON",
+    token1: "GRAM",
+  }, {
+    nowMs,
+    maxObservationAgeMs: 60_000,
+    maxPositionShareFraction: 0.05,
+  });
+  const result = assessPositionExitFromRedemption(
+    redemption,
+    "USDT",
+    leg("TON", 10, 0.1).quote,
+    leg("GRAM", 20, 0.2).quote,
+    25,
+  );
+  assert.equal(result.status, "blocked");
+  assert.equal(result.netPnlUsd, null);
+  assert.ok(result.reasons.some((reason) => reason.startsWith("LP redemption:")));
 });
