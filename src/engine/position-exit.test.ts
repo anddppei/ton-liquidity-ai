@@ -19,7 +19,11 @@ function leg(token: string, redeemedAmount: number, gasCostUsd: number): Positio
     settlementAsset: "USDT",
     redeemedAmount,
     quote: quoteConstantProductExit({
-      dex: "stonfi",\n      poolId: token.toLowerCase() + "-usdt-pool",\n      tokenIn: token,\n      tokenOut: "USDT",\n      amountIn: redeemedAmount,
+      dex: "stonfi",
+      poolId: token.toLowerCase() + "-usdt-pool",
+      tokenIn: token,
+      tokenOut: "USDT",
+      amountIn: redeemedAmount,
       reserveIn: 10_000,
       reserveOut: 10_000,
       feeRate: 0.003,
