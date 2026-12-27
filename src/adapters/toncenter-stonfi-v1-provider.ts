@@ -29,6 +29,7 @@ interface TonCenterOptions {
   baseUrl?: string;
   apiKey?: string;
   timeoutMs?: number;
+  maxResponseBytes?: number;
   fetchImpl?: typeof fetch;
 }
 
@@ -136,6 +137,10 @@ export function createTonCenterStonV1ReadProvider(
   if (options.apiKey !== undefined && options.apiKey.trim().length === 0) {
     throw new RangeError("apiKey must not be empty when provided");
   }
+  const maxResponseBytes = options.maxResponseBytes ?? 1_048_576;
+  if (!Number.isSafeInteger(maxResponseBytes) || maxResponseBytes < 1_024 || maxResponseBytes > 16_777_216) {
+    throw new RangeError("maxResponseBytes must be a safe integer between 1024 and 16777216");
+  }
   const fetchImpl = options.fetchImpl ?? fetch;
   const anchors = new Map<number, StonV1MasterchainAnchor>();
 
@@ -158,11 +163,43 @@ export function createTonCenterStonV1ReadProvider(
         signal: controller.signal,
         redirect: "error",
       });
+      const declaredLength = response.headers.get("content-length");
+      if (declaredLength !== null) {
+        if (!/^\\d+$/.test(declaredLength) || Number(declaredLength) > maxResponseBytes) {
+          await response.body?.cancel();
+          throw new Error(`TON Center response exceeds the ${maxResponseBytes}-byte limit`);
+        }
+      }
+      if (!response.body) throw new Error("TON Center response body is empty");
+      const reader = response.body.getReader();
+      const chunks: Uint8Array[] = [];
+      let totalBytes = 0;
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          totalBytes += value.byteLength;
+          if (totalBytes > maxResponseBytes) {
+            await reader.cancel();
+            throw new Error(`TON Center response exceeds the ${maxResponseBytes}-byte limit`);
+          }
+          chunks.push(value);
+        }
+      } finally {
+        reader.releaseLock();
+      }
+      const bytes = new Uint8Array(totalBytes);
+      let offset = 0;
+      for (const chunk of chunks) {
+        bytes.set(chunk, offset);
+        offset += chunk.byteLength;
+      }
       let payload: unknown;
       try {
-        payload = await response.json();
+        const jsonText = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+        payload = JSON.parse(jsonText) as unknown;
       } catch {
-        throw new Error("TON Center returned invalid JSON");
+        throw new Error("TON Center returned invalid UTF-8 JSON");
       }
       const envelope = record(payload, "response");
       if (!response.ok || envelope.ok !== true) {
