@@ -5,13 +5,14 @@ TON DEX liquidity research, pool scoring, historical scenario backtesting, and p
 > **Research bootstrap only.** No transaction execution module exists. The app does not custody funds, construct wallet messages, or enable autonomous execution.
 
 ## Current capabilities
-- Typed normalized pool snapshot model and strict API input validation.
+- Typed normalized pool snapshot model with explicit AMM curve classification and strict API input validation.
 - Fee/reward APR screening explicitly labelled **pre-IL APR**.
 - Exact 50/50 constant-product IL scenario calculation from relative price ratio.
+- Stable-swap, weighted, concentrated, and unknown curves are excluded from the constant-product strategy path.
 - Historical constant-product LP scenario backtester with HODL comparison, interval fee estimates, realized rewards, and explicit costs.
 - Conservative risk scoring and stale-data checks.
 - Entry signals remain blocked until a validated position-specific IL, gas, slippage, and exit-cost model exists.
-- STON.fi raw pool discovery adapter; normalization requires an explicit fee-unit resolver and provider timestamp.
+- STON.fi raw pool discovery adapter; malformed records are rejected, and normalization requires explicit fee-unit, pool-curve, and provider-timestamp resolvers.
 - Read-only Telegram Mini App dashboard with TON Connect UI.
 - GitHub Actions typecheck, tests, backend build, and Mini App build.
 
