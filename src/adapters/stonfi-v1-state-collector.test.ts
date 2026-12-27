@@ -116,3 +116,49 @@ test("refuses to write a different pool into an already-bound repository", async
   assert.equal((await store.value.latest())?.poolAddress, "pool-address");
   assert.equal(store.history.size, 1);
 });
+
+
+test("does not report a collected state when repository append fails", async () => {
+  let appendCalls = 0;
+  const store = repository();
+  const failing: StonV1StateRepository = {
+    ...store.value,
+    append: async () => {
+      appendCalls += 1;
+      throw new Error("journal capacity reached");
+    },
+  };
+  await assert.rejects(collectAndPersistStonV1PoolState({
+    provider: provider(),
+    poolAddress: "pool-address",
+    expectedToken0Master: "master-0",
+    expectedToken1Master: "master-1",
+    repository: failing,
+    now: () => Date.parse("2026-12-27T13:00:00.000Z"),
+  }), /journal capacity reached/);
+  assert.equal(appendCalls, 1);
+  assert.equal(store.history.size, 0);
+});
+
+test("does not append when repository head lookup fails", async () => {
+  let appendCalls = 0;
+  const store = repository();
+  const failing: StonV1StateRepository = {
+    ...store.value,
+    latest: async () => { throw new Error("repository unavailable"); },
+    append: async (state) => {
+      appendCalls += 1;
+      return store.value.append(state);
+    },
+  };
+  await assert.rejects(collectAndPersistStonV1PoolState({
+    provider: provider(),
+    poolAddress: "pool-address",
+    expectedToken0Master: "master-0",
+    expectedToken1Master: "master-1",
+    repository: failing,
+    now: () => Date.parse("2026-12-27T13:00:00.000Z"),
+  }), /repository unavailable/);
+  assert.equal(appendCalls, 0);
+  assert.equal(store.history.size, 0);
+});
