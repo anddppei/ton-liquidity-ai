@@ -93,3 +93,10 @@ The HTTP boundary also requires an explicit JSON media type (`application/json` 
 `jetton-metadata.ts` validates metadata supplied by a configured trusted resolver: exact expected master address, resolver allowlist, bounded name/symbol, decimals from 0 through 30, and timezone-qualified freshness. It does not fetch arbitrary TEP-64 content URIs, follow metadata URLs, or claim cryptographic/on-chain verification. The resolver is responsible for independently validating the token's metadata source and any on-chain content commitment. Unknown resolver, mismatched master, stale/future metadata, or malformed fields must block valuation.
 
 `jettonAtomicToDecimal` converts raw atomic amounts to exact decimal strings using `BigInt`; it does not use floating-point arithmetic or round. Keep amounts as decimal strings through valuation/ledger boundaries where possible. Do not silently coerce them to JavaScript `number`.
+
+
+## Independent token USD price consensus
+
+`token-usd-price.ts` accepts already normalized observations only from configured source IDs. It requires the exact expected Jetton master, distinct source IDs and provider groups, HTTPS source references, positive finite prices, fresh timezone-qualified timestamps, and a bounded deviation from the median. Default policy requires three independent source groups and a maximum 2% deviation when configured accordingly.
+
+This is a fail-closed data-quality gate, not proof that providers are truly independent or honest. The trusted-source registry must map providers to genuinely independent market-data origins; two APIs relaying the same upstream oracle do not count as independent. Do not fetch arbitrary source URLs from observations. A failed consensus must block USD TVL, APR and all actionable signals.
