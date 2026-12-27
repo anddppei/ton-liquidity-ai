@@ -68,7 +68,7 @@ function validateLeg(name: string, leg: PositionExitLeg): void {
   })) nonNegative(name + ".quote." + field, value);
   for (const [field, value] of Object.entries({
     curveImpactFraction: quote.curveImpactFraction, feeImpactFraction: quote.feeImpactFraction,
-    totalPriceImpactFraction: quote.totalPriceImpactFraction, reserveShareFraction: quote.reserveShareFraction,
+    totalPriceImpactFraction: quote.totalPriceImpactFraction,
   })) {
     if (!Number.isFinite(value) || value < 0 || value > 1) {
       throw new RangeError(name + ".quote." + field + " must be a fraction between 0 and 1");
@@ -83,6 +83,8 @@ function validateLeg(name: string, leg: PositionExitLeg): void {
     || (quote.status === "blocked" && quote.reasons.length === 0)) {
     throw new RangeError(name + " quote status and reasons are inconsistent");
   }
+
+  nonNegative(name + ".quote.reserveShareFraction", quote.reserveShareFraction);
 
   const spotAmountOut = quote.amountIn * quote.reserveOut / quote.reserveIn;
   const feeAmountIn = quote.amountIn * quote.feeRate;
