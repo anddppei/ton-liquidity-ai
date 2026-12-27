@@ -224,3 +224,48 @@ test("TON Center provider reads pinned STON.fi V1 reserves and separates LP fee 
   assert.equal(body.method, "get_pool_data");
   assert.equal(body.seqno, 123456);
 });
+
+
+test("TON Center provider rejects declared response bodies above the configured limit", async () => {
+  const fetchImpl: typeof fetch = async () => new Response(JSON.stringify({
+    ok: true,
+    result: { last: { seqno: 123456, root_hash: rootHash } },
+  }), {
+    headers: {
+      "content-type": "application/json",
+      "content-length": "2048",
+    },
+  });
+  const provider = createTonCenterStonV1ReadProvider({
+    maxResponseBytes: 1024,
+    fetchImpl,
+  });
+  await assert.rejects(provider.getMasterchainAnchor(), /exceeds the 1024-byte limit/);
+});
+
+test("TON Center provider enforces the response limit while streaming", async () => {
+  const fetchImpl: typeof fetch = async () => new Response(
+    new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new Uint8Array(1025));
+        controller.close();
+      },
+    }),
+    { headers: { "content-type": "application/json" } },
+  );
+  const provider = createTonCenterStonV1ReadProvider({
+    maxResponseBytes: 1024,
+    fetchImpl,
+  });
+  await assert.rejects(provider.getMasterchainAnchor(), /exceeds the 1024-byte limit/);
+});
+
+test("TON Center provider rejects invalid UTF-8 and invalid response-size configuration", async () => {
+  const fetchImpl: typeof fetch = async () => new Response(
+    new Uint8Array([0xc3, 0x28]),
+    { headers: { "content-type": "application/json" } },
+  );
+  const provider = createTonCenterStonV1ReadProvider({ fetchImpl });
+  await assert.rejects(provider.getMasterchainAnchor(), /invalid UTF-8 JSON/);
+  assert.throws(() => createTonCenterStonV1ReadProvider({ maxResponseBytes: 512 }), /maxResponseBytes/);
+});
