@@ -322,3 +322,20 @@ test("close drains compaction accepted before shutdown", async (t) => {
   assert.deepEqual((await reopened.list()).map((entry) => entry.masterchainAnchor.seqno), [100, 101]);
   await reopened.close();
 });
+
+
+test("compacted hash chain still detects tampering in retained records", async (t) => {
+  const { path } = await fixture(t);
+  const journal = await FileStonV1StateJournal.open(path, { historyLimit: 2 });
+  await journal.append(state(100, 0, "a"));
+  await journal.append(state(101, 1, "b"));
+  await journal.append(state(102, 2, "c"));
+  await journal.compact();
+  await journal.close();
+
+  const raw = await readFile(path, "utf8");
+  const changed = raw.replace('"reserve1Raw":"2000"', '"reserve1Raw":"2001"');
+  assert.notEqual(changed, raw);
+  await writeFile(path, changed);
+  await assert.rejects(FileStonV1StateJournal.open(path, { historyLimit: 2 }), /checksum mismatch/);
+});
