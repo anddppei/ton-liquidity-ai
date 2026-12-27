@@ -46,8 +46,9 @@ export interface StonV1LiquidityAmounts {
 
 /**
  * Provider boundary for read-only TON calls. Implementations must pin each
- * read to the supplied masterchain seqno and report the anchor they actually
- * used. A provider that silently ignores seqno is not a conforming adapter.
+ * read to the supplied masterchain seqno and report the requested anchor.
+ * Execution block metadata is kept separately because it may refer to a shard.
+ * This interface does not itself prove provider honesty or verify state proofs.
  */
 export interface StonV1ReadProvider {
   readonly source: string;
@@ -132,7 +133,8 @@ function sameAnchor(
 
 /**
  * Read-only STON.fi V1 LP redemption pipeline. The provider must implement
- * real get-method calls and prove which masterchain state each call used.
+ * real get-method calls at the requested masterchain seqno. The provider's
+ * metadata is not a cryptographic proof of state.
  * This orchestrator does not construct transactions or access a wallet key.
  */
 export async function readStonV1Redemption(
@@ -185,7 +187,7 @@ export async function readStonV1Redemption(
 
   const pool: StonV1PoolMinterRead = {
     blockId: `master:${anchor.seqno}:${anchor.rootHash.toLowerCase()}`,
-    poolAddress: input.poolAddress,
+    poolAddress,
     totalSupplyRaw: minterRead.value.totalSupplyRaw,
   };
   const lpWallet: StonV1LpWalletRead = {
@@ -197,7 +199,7 @@ export async function readStonV1Redemption(
   };
   const expectedLiquidity: StonV1ExpectedLiquidityRead = {
     blockId: pool.blockId,
-    poolAddress: input.poolAddress,
+    poolAddress,
     jettonAmountRaw: input.lpTokenAmountRaw,
     amount0Raw: expectedLiquidityRead.value.amount0Raw,
     amount1Raw: expectedLiquidityRead.value.amount1Raw,
