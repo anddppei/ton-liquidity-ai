@@ -95,10 +95,18 @@ export function evaluateWalkForwardByRegime(
     const firstTestIndex = indexByTimestamp.get(fold.testing[0]!.timestamp);
     const trainingEndIndex = indexByTimestamp.get(fold.training[fold.training.length - 1]!.timestamp);
     if (firstTestIndex === undefined || trainingEndIndex === undefined ||
+        fold.index !== foldPosition || fold.training.length !== firstTestIndex ||
         trainingEndIndex !== firstTestIndex - 1 ||
+        fold.trainingStart !== bars[0]!.timestamp ||
         fold.trainingEnd !== fold.training[fold.training.length - 1]!.timestamp ||
-        fold.testingStart !== fold.testing[0]!.timestamp) {
-      throw new Error("Fold boundaries must match the source history with training immediately before testing");
+        fold.testingStart !== fold.testing[0]!.timestamp ||
+        fold.testingEnd !== fold.testing[fold.testing.length - 1]!.timestamp) {
+      throw new Error("Fold boundaries must match an expanding source-history prefix with training immediately before testing");
+    }
+    for (let offset = 0; offset < fold.training.length; offset += 1) {
+      if (fold.training[offset]!.timestamp !== bars[offset]!.timestamp) {
+        throw new Error("Fold training data must be the exact source-history prefix");
+      }
     }
 
     for (let offset = 0; offset < fold.testing.length; offset += 1) {
