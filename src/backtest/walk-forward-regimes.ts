@@ -1,6 +1,7 @@
 import { constantProductIlPercent } from "../engine/yield.js";
 import { inspectConstantProductHistory } from "./data-quality.js";
 import type { ConstantProductBar } from "./constant-product.js";
+import { calculateConstantProductIntervalFees, type FeeShareMode } from "./fee-allocation.js";
 import type { MarketRegimeAssessment } from "./market-regime.js";
 import type { WalkForwardFold } from "./walk-forward.js";
 
@@ -12,6 +13,8 @@ export interface WalkForwardRegimeOptions {
   minimumIntervalsPerRegime?: number;
   /** Minimum distinct test folds required to describe a regime. */
   minimumFoldsPerRegime?: number;
+  /** Must match the fee-share assumption used in the corresponding backtest. */
+  feeShareMode?: FeeShareMode;
 }
 
 export interface RegimePerformance {
@@ -169,6 +172,8 @@ export function evaluateWalkForwardByRegime(
       .join("; ")}`);
   }
 
+  const feeShareMode = options.feeShareMode ?? "fixed_initial_capital";
+  const intervalFeesByBar = calculateConstantProductIntervalFees(initialCapitalUsd, bars, feeShareMode);
   const indexByTimestamp = new Map<string, number>();
   bars.forEach((bar, index) => indexByTimestamp.set(bar.timestamp, index));
   for (let index = 0; index < assessments.length; index += 1) {
@@ -232,7 +237,7 @@ export function evaluateWalkForwardByRegime(
       const previousBar = bars[index - 1]!;
       const intervalPnl: IntervalPnl = {
         lp: principalMark(bar) - principalMark(previousBar) +
-          bar.intervalVolumeUsd * bar.feeRate * (initialCapitalUsd / bar.tvlUsd) +
+          intervalFeesByBar[index]! +
           bar.rewardUsd - bar.costsUsd,
         hodl: bar.hodlValueUsd - previousBar.hodlValueUsd,
         outperformance: 0,
