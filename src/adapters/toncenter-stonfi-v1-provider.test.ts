@@ -27,7 +27,7 @@ function response(result: unknown, status = 200): Response {
 function mockFetch(calls: Array<{ url: string; init?: RequestInit }> = []): typeof fetch {
   return async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const url = String(input);
-    calls.push({ url, init });
+    calls.push(init ? { url, init } : { url });
     if (url.endsWith("/getMasterchainInfo")) {
       return response({
         last: {
