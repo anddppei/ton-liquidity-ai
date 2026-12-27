@@ -19,13 +19,14 @@ test("STON.fi discovery rejects an unexpected response schema", async () => {
   await assert.rejects(() => fetchStonPools(fetcher), /pool_list schema/);
 });
 test("STON.fi normalization requires explicit fee unit resolver", () => {
-  const snapshot = normalizeStonPool(raw, () => 0.003, "2026-12-27T12:00:00.000Z");
+  const snapshot = normalizeStonPool(raw, () => 0.003, () => "constant_product", "2026-12-27T12:00:00.000Z");
   assert.equal(snapshot.feeRate, 0.003);
+  assert.equal(snapshot.poolCurve, "constant_product");
   assert.equal(snapshot.tvlUsd, 100000);
 });
 test("STON.fi normalization rejects missing USD TVL", () => {
-  assert.throws(() => normalizeStonPool({ ...raw, lp_total_supply_usd: null }, () => 0.003, "2026-12-27T12:00:00.000Z"), /TVL/);
+  assert.throws(() => normalizeStonPool({ ...raw, lp_total_supply_usd: null }, () => 0.003, () => "constant_product", "2026-12-27T12:00:00.000Z"), /TVL/);
 });
 test("STON.fi normalization rejects unresolved fee units", () => {
-  assert.throws(() => normalizeStonPool(raw, () => null, "2026-12-27T12:00:00.000Z"), /fee/);
+  assert.throws(() => normalizeStonPool(raw, () => null, () => "constant_product", "2026-12-27T12:00:00.000Z"), /fee/);
 });
