@@ -109,3 +109,24 @@ test("rejects invalid per-pool history capacities", () => {
     assert.throws(() => new InMemorySnapshotStore(limit), /positive safe integer/);
   }
 });
+
+
+test("store-level accept is the atomic freshness and capacity boundary", () => {
+  const store = new InMemorySnapshotStore();
+  assert.deepEqual(store.accept(snapshot("2026-12-27T12:00:00Z"), 1), { accepted: true });
+  assert.deepEqual(store.accept(snapshot("2026-12-27T12:00:00Z"), 1), { accepted: false, reason: "stale" });
+  assert.deepEqual(store.accept(snapshot("2026-12-27T12:00:01Z", "pool-2"), 1), { accepted: false, reason: "capacity" });
+  assert.deepEqual(store.accept(snapshot("2026-12-27T12:00:01Z"), 1), { accepted: true });
+  assert.equal(store.size, 1);
+  assert.deepEqual(store.history("pool-1").map((item) => item.observedAt), [
+    "2026-12-27T12:00:00Z", "2026-12-27T12:00:01Z",
+  ]);
+});
+
+test("low-level set rejects duplicate and out-of-order observations", () => {
+  const store = new InMemorySnapshotStore();
+  store.set("pool-1", snapshot("2026-12-27T12:00:01Z"));
+  assert.throws(() => store.set("pool-1", snapshot("2026-12-27T12:00:01Z")), /strictly newer/);
+  assert.throws(() => store.set("pool-1", snapshot("2026-12-27T12:00:00Z")), /strictly newer/);
+  assert.equal(store.history("pool-1").length, 1);
+});
