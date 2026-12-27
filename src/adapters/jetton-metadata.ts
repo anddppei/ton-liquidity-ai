@@ -36,9 +36,15 @@ function parseObservedAt(value: string): number {
     || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/.test(value)) {
     throw new RangeError("Jetton metadata observedAt must be a timezone-qualified ISO timestamp");
   }
+  const datePart = value.slice(0, 10).split("-").map(Number);
+  const [year, month, day] = datePart;
+  const calendar = new Date(Date.UTC(year!, month! - 1, day!));
+  if (calendar.getUTCFullYear() !== year || calendar.getUTCMonth() !== month! - 1
+    || calendar.getUTCDate() !== day) {
+    throw new RangeError("Jetton metadata observedAt must contain a valid calendar date");
+  }
   const timestamp = Date.parse(value);
-  if (!Number.isFinite(timestamp) || new Date(timestamp).toISOString().slice(0, 10)
-    !== new Date(Date.parse(value)).toISOString().slice(0, 10)) {
+  if (!Number.isFinite(timestamp)) {
     throw new RangeError("Jetton metadata observedAt must be a valid timestamp");
   }
   return timestamp;
