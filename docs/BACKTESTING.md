@@ -63,3 +63,11 @@ Before this is used for strategy selection, add walk-forward tests, multiple mar
 The composite label prioritizes liquidity stress, then high volatility, then trend. The independent axes remain available so a rising market can simultaneously be volatile or suffer liquidity deterioration. Early observations return `insufficient_data` until the full window exists.
 
 Inputs must use a continuous, consistently denominated price ratio and synchronized positive USD TVL observations. Do not pass per-bar re-based price ratios or mix pool-level and position-level measures. Thresholds are explicit configurable heuristics, not trained parameters. The classifier is diagnostic only: it does not forecast returns, optimize a strategy, validate LP profitability, or authorize ENTER/EXIT actions.
+
+## Walk-forward performance by market regime
+
+`evaluateWalkForwardByRegime` attributes only out-of-sample test-interval PnL to the composite regime assessed at the end of each interval. For each interval, it compares the change in the simplified constant-product LP principal mark with the previous bar, then adds that interval's position-attributable fees and rewards and subtracts costs. HODL PnL is measured over the same interval. Results are grouped by regime and include interval counts, fold counts, positive-LP-interval rate, total PnL, LP-versus-HODL outperformance, and average outperformance per interval.
+
+The evaluator requires one timestamp-aligned regime assessment per source bar, contiguous test slices, and a training endpoint immediately before each test window. Overlapping test windows are rejected to prevent double counting. Intervals whose regime classifier has not yet accumulated its full trailing window are excluded and counted explicitly.
+
+This is interval PnL attribution, not a compounded portfolio equity curve or a complete walk-forward strategy optimizer. The existing constant-product fee-share approximation remains in force. Regime groups with few observations are descriptive only; do not rank or select a strategy from sparse samples. A credible strategy review must also inspect each fold, all regime sample sizes, data provenance, drawdowns, costs, and independent validation. No regime result automatically enables ENTER or real execution.
