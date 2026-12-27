@@ -137,6 +137,13 @@ export function createTonCenterStonV1ReadProvider(
     throw new RangeError("apiKey must not be empty when provided");
   }
   const fetchImpl = options.fetchImpl ?? fetch;
+  const anchors = new Map<number, StonV1MasterchainAnchor>();
+
+  function anchorFor(seqno: number): StonV1MasterchainAnchor {
+    const anchor = anchors.get(seqno);
+    if (!anchor) throw new Error("TON Center getter requested without a captured masterchain anchor");
+    return { ...anchor };
+  }
 
   async function post(path: string, body: unknown): Promise<Record<string, unknown>> {
     const controller = new AbortController();
@@ -212,13 +219,14 @@ export function createTonCenterStonV1ReadProvider(
       if (!Number.isSafeInteger(last.seqno) || (last.seqno as number) < 0) {
         throw new Error("TON Center masterchain seqno is invalid");
       }
-      return {
+      const anchor = {
         seqno: last.seqno as number,
         rootHash: canonicalHash(last.root_hash, "masterchain root_hash"),
       };
+      anchors.set(anchor.seqno, anchor);
+      return { ...anchor };
     },
     async getLpWalletAddress(poolAddress, ownerAddress, seqno) {
-      const anchor = { seqno, rootHash: "" };
       const { result, executionBlock } = await runGetMethod(
         poolAddress,
         "get_wallet_address",
@@ -227,13 +235,13 @@ export function createTonCenterStonV1ReadProvider(
       );
       const entries = stack(result, 1);
       const value = readAddress(entries[0], "wallet address");
-      return pinned(value, anchor, executionBlock);
+      return pinned(value, anchorFor(seqno), executionBlock);
     },
     async getLpMinterData(poolAddress, seqno) {
       const { result, executionBlock } = await runGetMethod(poolAddress, "get_jetton_data", [], seqno);
       const entries = stack(result, 5);
       const value: StonV1LpMinterData = { totalSupplyRaw: readNumber(entries[0], "total supply") };
-      return { value, executionBlock };
+      return pinned(value, anchorFor(seqno), executionBlock);
     },
     async getLpWalletData(lpWalletAddress, seqno) {
       const { result, executionBlock } = await runGetMethod(lpWalletAddress, "get_wallet_data", [], seqno);
