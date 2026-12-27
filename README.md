@@ -40,11 +40,14 @@ npm run dev
 ```
 
 Backend endpoints:
-- `GET /health`
+- `GET /health` — liveness plus explicit persistence/readiness diagnostics.
+- `GET /ready` — readiness; returns HTTP 503 in production until durable storage is integrated.
 - `GET /api/dashboard`
 - `POST /api/pools/snapshot`
 
-Set a randomly generated `INGEST_API_TOKEN` of at least 32 characters in production and send it as a Bearer token when ingesting snapshots. Production startup fails closed if the token is missing or too short. Only `TRADING_MODE=paper` is accepted. The current snapshot store and paper ledger are in-memory and reset on process restart.
+Set a randomly generated `INGEST_API_TOKEN` of at least 32 characters in production and send it as a Bearer token when ingesting snapshots. Production startup fails closed if the token is missing or too short. Only `TRADING_MODE=paper` is accepted.
+
+**Persistence limitation:** the current HTTP snapshot store and paper ledger are process-memory only. `/health` and dashboard explicitly report `persistence.kind=process_memory`, `durable=false`, and `restartSafe=false`. In production, `/ready` returns 503 rather than falsely advertising readiness. The standalone STON.fi V1 PostgreSQL repository is not yet wired into this HTTP server; its existence must not be interpreted as deployed database persistence.
 
 ## Run the Telegram Mini App locally
 ```bash
@@ -82,6 +85,6 @@ Values below are illustrative only, not live pool data.
 - Constant-product IL math is a historical scenario formula, not a future price predictor. It is not valid for stable-swap or concentrated-liquidity positions.
 - The backtester is for 50/50 full-range constant-product pools. It approximates fee share using initial capital divided by interval TVL and requires interval volume plus position-attributable reward/cost inputs.
 - Net LP return remains unavailable until IL, fees/rewards, gas, slippage, and exit costs can be estimated for a specific position and holding horizon.
-- Provider adapters, durable storage, historical market-data collection, walk-forward validation, calibrated IL forecasts, TGCloud deployment, TON Connect proof verification, and security audit remain incomplete.
+- Provider adapters, durable HTTP storage, historical market-data collection, walk-forward validation, calibrated IL forecasts, TGCloud deployment, TON Connect proof verification, and security audit remain incomplete.
 
 See [engineering status](docs/ENGINEERING_STATUS.md), [backtest formulas and assumptions](docs/BACKTESTING.md), and [DEX data-source research](docs/DATA_SOURCES.md).
