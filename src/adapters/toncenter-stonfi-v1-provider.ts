@@ -168,6 +168,12 @@ export function createTonCenterStonV1ReadProvider(
         signal: controller.signal,
         redirect: "error",
       });
+      const contentType = response.headers.get("content-type");
+      const mediaType = contentType?.split(";", 1)[0]?.trim().toLowerCase();
+      if (!mediaType || !(mediaType === "application/json" || /^application\/[a-z0-9!#      const declaredLength = response.headers.get("content-length");^_.+-]+\+json$/.test(mediaType))) {
+        await response.body?.cancel();
+        throw new Error("TON Center response content-type must be application/json or application/*+json");
+      }
       const declaredLength = response.headers.get("content-length");
       if (declaredLength !== null) {
         if (!/^\d+$/.test(declaredLength) || Number(declaredLength) > maxResponseBytes) {
