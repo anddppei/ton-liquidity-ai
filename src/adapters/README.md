@@ -114,3 +114,10 @@ The output is a valuation result, not a complete `PoolSnapshot`: it intentionall
 `pool-volume.ts` requires trusted, distinct source IDs and provider groups for the exact DEX/pool, positive or zero finite USD volume, fresh observation timestamps, matching 24-hour windows, and bounded source disagreement. It returns a median volume consensus only when all checks pass.
 
 `estimateFeeAprFromVolume` annualizes the validated trailing 24-hour volume using the LP fee share only, then divides annualized fee revenue by a time-aligned verified reserve TVL. This is a screening metric assuming constant volume and fee share; it excludes IL, rewards, compounding, gas, slippage and exit costs. It is not net APR, a forecast, or a trading signal. Provider independence remains an operator trust-registry responsibility.
+
+
+## Integrated STON.fi V1 fee APR provenance
+
+`stonfi-v1-fee-apr.ts` joins the already reconciled STON.fi V1 pool state, the USD valuation derived from that exact pool address and token order, and a 24-hour volume consensus for the caller's canonical pool ID. It takes the LP fee rate only from the verified V1 pool state and TVL only from the matching reserve valuation. It deliberately does not assume that a provider pool ID equals an on-chain address. Cross-pool, wrong-DEX, token-order, unreconciled-state, invalid-fee and timestamp mismatches fail closed.
+
+The result remains gross fee APR screening from one trailing 24-hour window annualized by 365. It is not net yield, a forecast, an ENTER signal, or a substitute for position-specific IL, rewards, gas, slippage and exit-cost modeling.
