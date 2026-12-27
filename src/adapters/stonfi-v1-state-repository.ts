@@ -5,8 +5,10 @@ import type { StonV1StateTransition } from "./stonfi-v1-state-sequence.js";
  * Async persistence boundary for one STON.fi V1 pool's verified observations.
  *
  * Contract:
- * - append validates the first snapshot or the forward transition from the
- *   latest committed state; rejected writes must not change visible history.
+ * - append snapshots caller-owned input at invocation time, then validates the
+ *   first snapshot or forward transition from the latest committed state.
+ * - rejected writes must not change durable or visible history and must not
+ *   poison later accepted writes in the same repository instance.
  * - a successful append is durable before it becomes visible to readers.
  * - concurrent appends are serialized in invocation order for this repository.
  * - latest and list return defensive copies, never mutable storage references.
