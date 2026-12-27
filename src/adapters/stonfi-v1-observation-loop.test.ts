@@ -98,7 +98,7 @@ test("wallet reconciliation failures do not reach the repository", async () => {
         },
       }),
     }),
-    repository: repository({ append: async () => { appendCalls += 1; } }),
+    repository: repository({ append: async () => { appendCalls += 1; return undefined; } }),
   });
   assert.equal(result.accepted, false);
   if (!result.accepted) assert.equal(result.stage, "read");
