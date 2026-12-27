@@ -26,6 +26,11 @@ export interface ConstantProductBacktestResult {
   finalLpValueUsd: number;
   feesEarnedUsd: number;
   rewardsEarnedUsd: number;
+  /** Per-interval operating costs, excluding entry and terminal exit costs. */
+  operatingCostsUsd: number;
+  /** One-time terminal exit cost supplied to the backtest. */
+  exitCostUsd: number;
+  /** Sum of operating and terminal exit costs. */
   costsUsd: number;
   finalIlPercentVsHodl: number;
   lpReturnPercent: number;
@@ -123,6 +128,8 @@ export function backtestConstantProduct(
     finalLpValueUsd,
     feesEarnedUsd,
     rewardsEarnedUsd,
+    operatingCostsUsd: costsUsd,
+    exitCostUsd,
     costsUsd: costsUsd + exitCostUsd,
     finalIlPercentVsHodl,
     lpReturnPercent,
