@@ -255,3 +255,5 @@ The STON.fi V1 local journal now exposes non-sensitive diagnostics for lifecycle
 ### STON.fi V1 retained-history health assessment
 
 Added `assessStonV1ObservationHealth` to classify the repository's retained observations as no data, fresh/contiguous, fresh/with gaps, stale, or invalid. It checks timestamp and seqno ordering, computes age against an explicit maximum age, and counts skipped masterchain seqnos within the retained window. Stale data takes precedence over gap/continuity classification. The report explicitly says `retained_window_only`; it does not claim complete lifetime coverage, shard-block completeness, TON finality, or reorg-proof history. Tests cover empty history, contiguous data, multiple gaps, stale data, future timestamps, unordered history, and invalid policy arguments.
+
+The retained-history health check now independently rejects timezone-less/impossible calendar timestamps and mixed pool, contract-version, or provider-source identities within one history window. Added focused regression tests. It remains a diagnostic layered over repository validation, not a replacement for it.
