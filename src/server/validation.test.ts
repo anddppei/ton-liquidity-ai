@@ -25,7 +25,7 @@ test("rejects unsafe source URLs and control characters", () => {
   assert.equal(isHttpsUrl("http://api.example.com"), false);
   assert.equal(isHttpsUrl("https://user:pass@example.com/data"), false);
   assert.equal(isSnapshot({ ...valid, source: "https://user:pass@example.com" }), false);
-  assert.equal(isSnapshot({ ...valid, poolId: "pool\\nforged" }), false);
+  assert.equal(isSnapshot({ ...valid, poolId: "pool" + String.fromCharCode(10) + "forged" }), false);
 });
 test("timestamp parser requires an explicit timezone", () => {
   assert.equal(isIsoTimestamp("2026-12-27T12:00:00Z"), true);
