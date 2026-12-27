@@ -116,3 +116,12 @@ The scenario engine does not mutate source bars, invent observations, interpolat
 Both source URLs must be HTTPS, timestamps must be timezone-qualified, and policy limits for quote age, price age, reserve share, and total price impact are explicit. A quote may return arithmetic estimates with `status: "blocked"`; callers must not treat a blocked quote as executable. Stale data, excessive reserve share, excessive impact, or gas consuming all output value adds a blocking reason.
 
 The caller must supply the exact normalized token amount expected from LP redemption, reserves in matching token units, and a compatible external USD price observation. This function does not calculate LP-token redemption, token decimals, multi-hop routing, network-specific gas, transaction success, or guaranteed execution. The USD slippage proxy values the spot-versus-quoted output difference at the supplied output-token price; it is not an oracle guarantee. This quote is not yet wired to live DEX ingestion and cannot unblock the ENTER gate.
+
+
+## Whole-position constant-product exit estimate
+
+`assessConstantProductPositionExit` combines two independently validated swap quotes after a DEX-specific adapter has already supplied the exact normalized token0 and token1 redemption amounts. Both legs must convert into the same settlement asset, and each quote's input amount must exactly match its redemption amount.
+
+The report adds the two legs' spot-marked gross proceeds, modeled slippage, gas, total exit costs, net proceeds, and net PnL/return versus an explicit USD cost basis. A blocked quote on either leg blocks the entire position estimate and withholds partial PnL. Quote arithmetic is cross-checked before aggregation so inconsistent proceeds/cost fields are rejected.
+
+This is not a universal LP redemption implementation: pool reserve and LP-supply semantics vary by DEX and must be verified by the adapter. The helper does not derive redemption amounts, normalize token decimals, account for multi-hop routes, model price impact across multiple pools, estimate transaction success, or include taxes/financing. The two legs' quote gas inputs must represent the intended total transaction gas allocation; if both swaps occur in one transaction, do not duplicate a shared gas estimate. It remains research-only and does not enable ENTER or live execution.
