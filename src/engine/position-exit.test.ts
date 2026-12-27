@@ -264,3 +264,22 @@ test("blocked redemption prevents position exit aggregation", () => {
   assert.equal(result.netPnlUsd, null);
   assert.ok(result.reasons.some((reason) => reason.startsWith("LP redemption:")));
 });
+
+test("rejects tampered post-swap reserve and invariant diagnostics", () => {
+  const token0 = leg("TON", 10, 0.1);
+  const token1 = leg("GRAM", 20, 0.1);
+  for (const patch of [
+    { reserveInAfter: token0.quote.reserveInAfter + 1 },
+    { reserveOutAfter: token0.quote.reserveOutAfter - 1 },
+    { invariantBefore: token0.quote.invariantBefore + 1 },
+    { invariantAfter: token0.quote.invariantAfter + 1 },
+    { effectiveExecutionPrice: token0.quote.effectiveExecutionPrice + 1 },
+    { reserveOutDepletionFraction: token0.quote.reserveOutDepletionFraction + 0.01 },
+  ]) {
+    assert.throws(() => assessConstantProductPositionExit({
+      token0: { ...token0, quote: { ...token0.quote, ...patch } },
+      token1,
+      initialCostBasisUsd: 25,
+    }), /quote arithmetic is inconsistent/);
+  }
+});
