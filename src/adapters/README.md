@@ -193,3 +193,5 @@ The local file journal exposes a read-only `diagnostics` snapshot with lifecycle
 The result explicitly labels coverage as `retained_window_only`: a bounded journal/history cannot establish lifetime completeness. The check is a monitoring diagnostic, not a TON finality/reorg proof, shard-block completeness guarantee, or trading signal. The caller supplies `nowMs` and `maxAgeMs` so policy is explicit and deterministic in tests.
 
 The health assessment also rejects timezone-less or impossible calendar timestamps and mixed pool/version/provider-source identities inside one retained window. This is defensive monitoring validation; it does not replace repository-level state validation.
+
+The health assessment additionally parses provider sources as URLs, requires HTTPS and a hostname, and rejects embedded credentials. Malformed source identifiers are classified as invalid retained data rather than being surfaced as trusted provenance.
