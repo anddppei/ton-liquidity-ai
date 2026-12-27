@@ -18,10 +18,14 @@ export interface PoolSnapshot {
 
 export interface PoolAssessment {
   poolId: string;
-  netAprEstimate: number;
+  /** Annualized fee + reward screening APR before IL and position-specific exit costs. */
+  aprBeforeIlEstimate: number;
+  /** Null until a validated position-specific IL model and exit-cost estimate exist. */
+  netAprEstimate: number | null;
   feeAprEstimate: number;
   rewardApr: number;
-  impermanentLossEstimate: number;
+  impermanentLossEstimate: number | null;
+  ilEstimateStatus: "unavailable" | "estimated";
   riskScore: number;
   confidence: "low" | "medium" | "high";
   warnings: string[];
