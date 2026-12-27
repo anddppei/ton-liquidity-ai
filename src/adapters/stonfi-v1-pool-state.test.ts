@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readStonV1PoolState, type StonV1PoolStateProvider } from "./stonfi-v1-pool-state.js";
+import { readStonV1PoolState, readVerifiedStonV1PoolState, type StonV1PoolStateProvider } from "./stonfi-v1-pool-state.js";
 
 const anchor = { seqno: 42, rootHash: "ab".repeat(32) };
 const value = {
@@ -85,4 +85,76 @@ test("rejects non-HTTPS sources and identical token wallet addresses", async () 
     }),
   });
   await assert.rejects(readStonV1PoolState({ provider: sameToken, poolAddress: "pool" }), /distinct/);
+});
+
+
+test("verifies both pool token wallets against expected masters and pool ownership", async () => {
+  const provider = makeProvider({
+    getLpWalletData: async (walletAddress, seqno) => ({
+      anchor: { ...anchor, seqno },
+      value: {
+        walletAddress,
+        ownerAddress: "pool-address",
+        jettonMasterAddress: walletAddress === value.token0WalletAddress ? "master-0" : "master-1",
+        balanceRaw: "5000000",
+      },
+    }),
+  });
+  const result = await readVerifiedStonV1PoolState({
+    provider,
+    poolAddress: "pool-address",
+    expectedToken0Master: "master-0",
+    expectedToken1Master: "master-1",
+    now: () => Date.parse("2026-12-27T13:00:00.000Z"),
+  });
+  assert.equal(result.token0WalletAudit.ownerAddress, "pool-address");
+  assert.equal(result.token1WalletAudit.jettonMasterAddress, "master-1");
+});
+
+test("blocks token wallet master mismatch, wrong owner, and mismatched read anchor", async () => {
+  const wrongMaster = makeProvider({
+    getLpWalletData: async (walletAddress, seqno) => ({
+      anchor: { ...anchor, seqno },
+      value: {
+        walletAddress,
+        ownerAddress: "pool-address",
+        jettonMasterAddress: "unexpected-master",
+        balanceRaw: "10",
+      },
+    }),
+  });
+  await assert.rejects(readVerifiedStonV1PoolState({
+    provider: wrongMaster, poolAddress: "pool-address",
+    expectedToken0Master: "master-0", expectedToken1Master: "master-1",
+  }), /does not match configured token master/);
+
+  const wrongOwner = makeProvider({
+    getLpWalletData: async (walletAddress, seqno) => ({
+      anchor: { ...anchor, seqno },
+      value: {
+        walletAddress, ownerAddress: "attacker-address",
+        jettonMasterAddress: walletAddress === value.token0WalletAddress ? "master-0" : "master-1",
+        balanceRaw: "10",
+      },
+    }),
+  });
+  await assert.rejects(readVerifiedStonV1PoolState({
+    provider: wrongOwner, poolAddress: "pool-address",
+    expectedToken0Master: "master-0", expectedToken1Master: "master-1",
+  }), /owner is not the expected pool contract/);
+
+  const wrongAnchor = makeProvider({
+    getLpWalletData: async (walletAddress, seqno) => ({
+      anchor: { ...anchor, seqno: seqno + 1 },
+      value: {
+        walletAddress, ownerAddress: "pool-address",
+        jettonMasterAddress: walletAddress === value.token0WalletAddress ? "master-0" : "master-1",
+        balanceRaw: "10",
+      },
+    }),
+  });
+  await assert.rejects(readVerifiedStonV1PoolState({
+    provider: wrongAnchor, poolAddress: "pool-address",
+    expectedToken0Master: "master-0", expectedToken1Master: "master-1",
+  }), /pinned masterchain anchor/);
 });
