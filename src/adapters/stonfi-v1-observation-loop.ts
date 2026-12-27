@@ -11,6 +11,8 @@ export type StonV1ObservationResult =
       transition: StonV1StateTransition | undefined;
       masterchainSeqno: number;
       observedAt: string;
+      sequenceGap: boolean;
+      skippedMasterchainBlocks: number;
     }
   | {
       accepted: false;
@@ -26,10 +28,13 @@ function errorMessage(error: unknown): string {
  * Performs one read-verify-persist cycle for a single configured STON.fi V1
  * pool. It never turns a provider or repository error into an accepted state.
  *
- * The repository must be scoped to this same pool. The latest committed state is checked before append to catch accidental cross-pool wiring. Its append implementation
- * remains responsible for first-snapshot and forward-sequence validation.
- * This function is a one-shot orchestration primitive, not a scheduler, live
- * market-data feed, TON state-proof verifier, or trading authorization.
+ * The repository must be scoped to this same pool. A preflight latest() check
+ * detects accidental cross-pool wiring; append remains the atomic authority
+ * for ordering and transition validation under concurrent calls.
+ *
+ * This is a one-shot orchestration primitive, not a scheduler, live market-data
+ * feed, TON state-proof verifier, or trading authorization. Seqno gaps are
+ * accepted by the repository contract but surfaced explicitly to callers.
  */
 export async function observeStonV1PoolOnce(input: {
   provider: StonV1PoolStateProvider;
@@ -54,19 +59,23 @@ export async function observeStonV1PoolOnce(input: {
 
   try {
     const latest = await input.repository.latest();
-    if (latest && latest.poolAddress !== state.poolAddress) {
-      return {
-        accepted: false,
-        stage: "persist",
-        reason: "Repository already contains observations for a different pool address",
-      };
+    const normalize = input.provider.normalizeAddress ?? ((address: string) => address);
+    if (normalize(state.poolAddress) !== normalize(input.poolAddress)) {
+      throw new Error("Verified STON.fi V1 state pool does not match the configured pool");
     }
+    if (latest && normalize(latest.poolAddress) !== normalize(state.poolAddress)) {
+      throw new Error("STON.fi V1 repository contains a different pool; refusing cross-pool append");
+    }
+
     const transition = await input.repository.append(state);
+    const seqnoDelta = transition?.seqnoDelta ?? 1;
     return {
       accepted: true,
       transition,
       masterchainSeqno: state.masterchainAnchor.seqno,
       observedAt: state.observedAt,
+      sequenceGap: seqnoDelta > 1,
+      skippedMasterchainBlocks: Math.max(0, seqnoDelta - 1),
     };
   } catch (error) {
     return { accepted: false, stage: "persist", reason: errorMessage(error) };
