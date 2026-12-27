@@ -124,8 +124,6 @@ function validateLeg(name: string, leg: PositionExitLeg): void {
 export function assessConstantProductPositionExit(
   input: ConstantProductPositionExitInput,
 ): ConstantProductPositionExitAssessment {
-  validateLeg("token0", input.token0);
-  validateLeg("token1", input.token1);
   positive("initialCostBasisUsd", input.initialCostBasisUsd);
 
   if (input.token0.token === input.token1.token) {
@@ -134,6 +132,9 @@ export function assessConstantProductPositionExit(
   if (input.token0.settlementAsset !== input.token1.settlementAsset) {
     throw new RangeError("Both exit legs must use the same settlement asset");
   }
+
+  validateLeg("token0", input.token0);
+  validateLeg("token1", input.token1);
 
   const reasons: string[] = [];
   if (input.token0.quote.status !== "ready") {
