@@ -4,6 +4,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import type { PoolSnapshot } from "./domain/types.js";
 import { assessPool } from "./engine/decision.js";
 import { MemoryPaperLedger } from "./paper/ledger.js";
+import { isSnapshot } from "./server/validation.js";
 
 const port = Number(process.env.PORT ?? 8787);
 if (!Number.isInteger(port) || port < 1 || port > 65_535) throw new Error("PORT must be an integer between 1 and 65535");
@@ -34,7 +35,6 @@ async function readJson(req: IncomingMessage): Promise<unknown> {
   }
   return JSON.parse(Buffer.concat(chunks).toString("utf8"));
 }
-import { isSnapshot } from "./server/validation.js";
 const server = createServer(async (req, res) => {
   try {
     const origin = req.headers.origin;
