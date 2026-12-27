@@ -1,12 +1,16 @@
 import { useEffect, useState } from "react";
 import { TonConnectButton, useTonAddress } from "@tonconnect/ui-react";
 
+type PoolCurve = "constant_product" | "stable_swap" | "weighted_stable_swap" | "weighted_constant_product" | "concentrated" | "unknown";
 type Assessment = {
   poolId: string;
-  netAprEstimate: number;
+  poolCurve: PoolCurve;
+  aprBeforeIlEstimate: number;
+  netAprEstimate: number | null;
   feeAprEstimate: number;
   rewardApr: number;
-  impermanentLossEstimate: number;
+  impermanentLossEstimate: number | null;
+  ilEstimateStatus: "unavailable" | "estimated";
   riskScore: number;
   confidence: "low" | "medium" | "high";
   warnings: string[];
@@ -24,8 +28,8 @@ type Dashboard = {
 
 const API = import.meta.env.VITE_API_BASE_URL ?? "";
 
-function fmt(value: number): string {
-  return Number.isFinite(value) ? `${value.toFixed(2)}%` : "—";
+function fmt(value: number | null): string {
+  return value !== null && Number.isFinite(value) ? `${value.toFixed(2)}%` : "—";
 }
 function shortId(value: string): string {
   return value.length > 18 ? `${value.slice(0, 8)}…${value.slice(-6)}` : value;
@@ -86,12 +90,14 @@ export default function App() {
         {dashboard?.assessments.map((item) => (
           <article className="pool" key={item.poolId}>
             <div className="pool-head"><strong>{shortId(item.poolId)}</strong><span className={`signal ${item.signal.toLowerCase()}`}>{item.signal}</span></div>
+            <p className="muted">Модель пула: {item.poolCurve.replaceAll("_", " ")}</p>
             <div className="pool-stats">
-              <div><span>Net APR*</span><b>{fmt(item.netAprEstimate)}</b></div>
-              <div><span>Fee APR</span><b>{fmt(item.feeAprEstimate)}</b></div>
+              <div><span>APR до IL</span><b>{fmt(item.aprBeforeIlEstimate)}</b></div>
+              <div><span>Net APR</span><b>{fmt(item.netAprEstimate)}</b></div>
               <div><span>Риск</span><b>{item.riskScore}/100</b></div>
             </div>
             <p className="muted">{item.rationale.join(" · ")}</p>
+            <p className="warning">IL: {item.ilEstimateStatus === "unavailable" ? "не рассчитан — вход запрещён" : fmt(item.impermanentLossEstimate)}</p>
             {item.warnings.length > 0 && <p className="warning">{item.warnings.join(" · ")}</p>}
           </article>
         ))}
