@@ -61,7 +61,7 @@ test("drawdown uses the full chronological marked-equity path rather than only f
 
 test("rejects arithmetic overflow instead of returning infinite risk or PnL", () => {
   assert.throws(() => backtestConstantProduct(1e308, [{
-    ...bar, hodlValueUsd: 1e308, intervalVolumeUsd: 1e308, tvlUsd: 1,
+    ...bar, hodlValueUsd: 1e308, intervalVolumeUsd: 1e308, tvlUsd: 1e308,
     feeRate: 0.1, rewardUsd: 1e308, costsUsd: 0,
   }]), /overflowed/);
 });
