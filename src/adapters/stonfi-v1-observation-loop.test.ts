@@ -77,7 +77,7 @@ test("provider or wallet-verification failures are blocked before persistence", 
   const result = await observeStonV1PoolOnce({
     ...input,
     provider: provider({ getMasterchainAnchor: async () => { throw new Error("RPC unavailable"); } }),
-    repository: repository({ append: async () => { appendCalls += 1; } }),
+    repository: repository({ append: async () => { appendCalls += 1; return undefined; } }),
   });
   assert.deepEqual(result, { accepted: false, stage: "read", reason: "RPC unavailable" });
   assert.equal(appendCalls, 0);
