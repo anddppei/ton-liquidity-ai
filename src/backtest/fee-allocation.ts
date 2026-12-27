@@ -26,6 +26,15 @@ export function calculateConstantProductIntervalFees(
   let cumulativeCostsUsd = 0;
 
   return bars.map((bar) => {
+    if (!Number.isFinite(bar.tvlUsd) || bar.tvlUsd <= 0 ||
+        !Number.isFinite(bar.intervalVolumeUsd) || bar.intervalVolumeUsd < 0 ||
+        !Number.isFinite(bar.feeRate) || bar.feeRate < 0 || bar.feeRate > 0.1 ||
+        !Number.isFinite(bar.hodlValueUsd) || bar.hodlValueUsd < 0 ||
+        !Number.isFinite(bar.relativePriceRatio) || bar.relativePriceRatio <= 0 ||
+        !Number.isFinite(bar.rewardUsd) || bar.rewardUsd < 0 ||
+        !Number.isFinite(bar.costsUsd) || bar.costsUsd < 0) {
+      throw new RangeError("Fee-share bar contains invalid financial inputs");
+    }
     const shareCapitalUsd = mode === "fixed_initial_capital"
       ? initialCapitalUsd
       : Math.max(0, priorEquityUsd);
