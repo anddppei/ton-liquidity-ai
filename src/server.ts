@@ -22,6 +22,11 @@ const decisions = new Map<string, ReturnType<typeof assessPool>>();
 const MAX_SNAPSHOTS = 2_000;
 const allowedOrigins = (process.env.CORS_ORIGIN ?? "").split(",").map((origin) => origin.trim()).filter(Boolean);
 
+// This server currently uses process-local stores. Never report it as durably
+// ready: restarts discard snapshots and paper-ledger state.
+const persistence = Object.freeze({ kind: "process_memory", durable: false, restartSafe: false });
+const readiness = process.env.NODE_ENV === "production" ? "degraded" : "ready";
+
 function send(res: ServerResponse, status: number, data: unknown): void {
   res.writeHead(status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
   res.end(JSON.stringify(data));
@@ -43,11 +48,21 @@ const server = createServer(async (req, res) => {
     }
     const url = new URL(req.url ?? "/", "http://localhost");
     if (req.method === "GET" && url.pathname === "/health") {
-      return send(res, 200, { ok: true, mode: "paper", executionEnabled: false, timestamp: new Date().toISOString() });
+      return send(res, 200, {
+        ok: true, mode: "paper", executionEnabled: false,
+        readiness, persistence, timestamp: new Date().toISOString(),
+      });
+    }
+    if (req.method === "GET" && url.pathname === "/ready") {
+      const ready = readiness === "ready";
+      return send(res, ready ? 200 : 503, {
+        ready, mode: "paper", executionEnabled: false, persistence,
+        reason: ready ? undefined : "Production readiness requires durable database-backed snapshot and paper-ledger storage",
+      });
     }
     if (req.method === "GET" && url.pathname === "/api/dashboard") {
       return send(res, 200, {
-        mode: "paper", executionEnabled: false,
+        mode: "paper", executionEnabled: false, persistence,
         poolsTracked: snapshots.size,
         assessments: [...decisions.values()],
         openPaperPositions: await ledger.listOpen(),
@@ -77,11 +92,11 @@ const server = createServer(async (req, res) => {
     }
     return send(res, 404, { error: "Not found" });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Internal error";
     const status = error instanceof RequestBodyError ? error.status : 500;
+    const message = error instanceof Error ? error.message : "Internal error";
     return send(res, status, { error: status === 500 ? "Internal server error" : message });
   }
 });
 server.listen(port, () => {
-  console.log(`TON Liquidity AI API listening on :${port} (paper mode; execution disabled)`);
+  console.log(`TON Liquidity AI API listening on :${port} (paper mode; execution disabled; persistence=process_memory)`);
 });
