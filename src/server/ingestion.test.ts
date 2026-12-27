@@ -16,3 +16,9 @@ test("rejects invalid candidate and current timestamps", () => {
   assert.equal(isNewerSnapshot("not-a-date", "2026-12-27T12:00:00Z"), false);
   assert.equal(isNewerSnapshot("2026-12-27T12:00:00Z", "not-a-date"), false);
 });
+
+test("rejects normalized impossible calendar dates instead of ordering them", () => {
+  assert.equal(isNewerSnapshot("2026-02-30T12:00:00Z", undefined), false);
+  assert.equal(isNewerSnapshot("2026-12-27T12:00:00Z", "2026-02-30T12:00:00Z"), false);
+  assert.equal(isNewerSnapshot("2026-12-27T12:00:00+24:00", undefined), false);
+});
