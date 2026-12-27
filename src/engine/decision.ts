@@ -25,6 +25,8 @@ export function assessPool(pool: PoolSnapshot, config = DEFAULT_DECISION_CONFIG)
 
   if (!Number.isFinite(ageMs) || ageMs > config.staleAfterMs) {
     rationale.push("Data is stale or timestamp is invalid; no new entry is allowed");
+  } else if (pool.volatility30d === undefined || !Number.isFinite(pool.volatility30d) || pool.volatility30d < 0) {
+    rationale.push("30d volatility is missing or invalid; no new entry is allowed");
   } else if (risk.score > config.maxRiskScore) {
     rationale.push("Risk score exceeds configured entry limit");
   } else if (yieldEstimate.netAprEstimate >= config.minNetApr) {
