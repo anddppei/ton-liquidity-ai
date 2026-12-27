@@ -103,12 +103,14 @@ async function readLimitedJson(response: Response, maxBytes: number): Promise<un
 export async function fetchStonPools(fetcher: typeof fetch = fetch): Promise<StonPoolRecord[]> {
   const response = await fetcher(STON_POOLS_URL, {
     headers: { accept: "application/json" },
+    redirect: "error",
     signal: AbortSignal.timeout(12_000),
   });
   if (!response.ok) throw new Error(`STON.fi API returned HTTP ${response.status}`);
   const contentType = response.headers.get("content-type");
-  if (contentType && !contentType.toLowerCase().includes("application/json")) {
-    throw new Error("STON.fi API returned an unexpected content type");
+  const mediaType = contentType?.split(";", 1)[0]?.trim().toLowerCase();
+  if (mediaType !== "application/json" && !(mediaType?.startsWith("application/") && mediaType.endsWith("+json"))) {
+    throw new Error("STON.fi API returned a missing or unexpected JSON content type");
   }
   const body = await readLimitedJson(response, MAX_STON_RESPONSE_BYTES);
   if (!body || typeof body !== "object" || !Array.isArray((body as Record<string, unknown>).pool_list)) {
