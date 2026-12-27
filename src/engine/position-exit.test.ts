@@ -123,6 +123,26 @@ test("rejects a valid quote borrowed from a different token route", () => {
   }), /output token does not match/);
 });
 
+test("rejects altered provenance, source URLs and freshness metadata", () => {
+  const token0 = leg("TON", 10, 0.1);
+  const token1 = leg("GRAM", 20, 0.1);
+  assert.throws(() => assessConstantProductPositionExit({
+    token0: { ...token0, quote: { ...token0.quote, observedAt: new Date(nowMs - 120_000).toISOString() } },
+    token1,
+    initialCostBasisUsd: 25,
+  }), /freshness ages do not match/);
+  assert.throws(() => assessConstantProductPositionExit({
+    token0: { ...token0, quote: { ...token0.quote, source: "http://untrusted.example/pool" } },
+    token1,
+    initialCostBasisUsd: 25,
+  }), /valid HTTPS source URL/);
+  assert.throws(() => assessConstantProductPositionExit({
+    token0: { ...token0, quote: { ...token0.quote, maxQuoteAgeMs: 1 } },
+    token1,
+    initialCostBasisUsd: 25,
+  }), /cannot be ready with stale or future-dated observations/);
+});
+
 test("rejects internally inconsistent quote accounting", () => {
   const token0 = leg("TON", 10, 0.1);
   const token1 = leg("GRAM", 20, 0.1);
