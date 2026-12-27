@@ -5,7 +5,7 @@
 - Fee and reward APR screening explicitly labelled as pre-IL APR.
 - Exact 50/50 constant-product IL scenario formula from relative price ratio, with unit tests.
 - Historical constant-product scenario backtester comparing LP value against HODL, with interval fee accrual, realized rewards, gas/other costs, exit costs, and input validation.
-- Generic expanding-window walk-forward fold builder with strictly chronological train/test separation, configurable test step and fold cap, and timestamp/order validation. It is a validation primitive, not a trained or optimized strategy.
+- Trailing-window market-regime diagnostics with separate trend, volatility, and TVL-deterioration axes; timestamp and input validation, configurable thresholds, insufficient-history state, and tests for future-data leakage. These deterministic heuristics are diagnostic only, not ML or trading signals.\n- Generic expanding-window walk-forward fold builder with strictly chronological train/test separation, configurable test step and fold cap, and timestamp/order validation. It is a validation primitive, not a trained or optimized strategy.
 - Constant-product historical data-quality gate checks timezone-qualified timestamps, chronological ordering, price/value/fee ranges, positive TVL, allocation-versus-TVL limits, configurable minimum history, and optional interval-gap warnings; blocking errors stop the backtest without silently repairing data.
 - Entry gate unconditionally blocks ENTER signals until position-specific IL, gas, slippage, and exit-cost models are validated.
 - Explicit pool-curve classification (constant product, stable swap, weighted variants, concentrated, unknown); risk scoring for stale/future data, TVL, volume, volatility, and unverified curve/source.
