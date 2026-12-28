@@ -23,3 +23,34 @@ jobs:
           cd web
           npm install
           npm run build
+
+  postgres-integration:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: ton_liquidity_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d ton_liquidity_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ton_liquidity_test
+      TEST_POOL_ADDRESS: ci-stonfi-v1-integration-pool
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install
+      - run: npm run build
+      - name: Install ephemeral PostgreSQL test driver
+        run: npm install --no-save --package-lock=false pg@8.16.3
+      - name: Run real PostgreSQL integration tests
+        run: node --test scripts/postgres-integration.test.mjs
