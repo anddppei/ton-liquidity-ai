@@ -32,9 +32,12 @@ class MemoryPgPool implements StonV1SqlPool {
   failRollback = false;
   releasedWithError: Error[] = [];
   activeTransactions = 0;
+  lockAcquisitions = 0;
+  private lockTail: Promise<void> = Promise.resolve();
 
   async connect(): Promise<StonV1SqlClient> {
     let backup: { rows: StonV1VerifiedPoolState[]; head: number | undefined } | undefined;
+    let unlock: (() => void) | undefined;
     return {
       release: (error?: Error) => {
         if (error) this.releasedWithError.push(error);
@@ -48,6 +51,8 @@ class MemoryPgPool implements StonV1SqlPool {
         if (sql === "COMMIT") {
           this.activeTransactions -= 1;
           backup = undefined;
+          unlock?.();
+          unlock = undefined;
           return { rows: [], rowCount: null };
         }
         if (sql === "ROLLBACK") {
@@ -55,9 +60,19 @@ class MemoryPgPool implements StonV1SqlPool {
           this.activeTransactions -= 1;
           if (backup) { this.rows = backup.rows; this.head = backup.head; }
           backup = undefined;
+          unlock?.();
+          unlock = undefined;
           return { rows: [], rowCount: null };
         }
-        if (sql.startsWith("SELECT pg_advisory_xact_lock")) return { rows: [], rowCount: 1 };
+        if (sql.startsWith("SELECT pg_advisory_xact_lock")) {
+          const previous = this.lockTail;
+          let release!: () => void;
+          this.lockTail = new Promise<void>((resolve) => { release = resolve; });
+          await previous;
+          unlock = release;
+          this.lockAcquisitions += 1;
+          return { rows: [], rowCount: 1 };
+        }
         if (sql.startsWith("SELECT state FROM stonfi_v1_state_history") && sql.includes("masterchain_seqno = $2")) {
           const item = this.rows.find((row) => row.poolAddress === values[0] && row.masterchainAnchor.seqno === Number(values[1]));
           return { rows: item ? [{ state: item }] as unknown as T[] : [], rowCount: item ? 1 : 0 };
@@ -164,6 +179,23 @@ test("treats an exact retry as idempotent and rejects a conflicting payload at t
   await repository.close();
 });
 
+
+test("serializes writes across independent repository instances with the transaction advisory lock", async () => {
+  const pool = new MemoryPgPool();
+  const first = new PostgresStonV1StateRepository(pool, { poolAddress: "pool-address" });
+  const second = new PostgresStonV1StateRepository(pool, { poolAddress: "pool-address" });
+
+  await Promise.all([
+    first.append(state(100, 0, "a")),
+    second.append(state(101, 1, "b")),
+  ]);
+
+  assert.equal(pool.lockAcquisitions, 2, "each independent writer must acquire the database lock");
+  assert.deepEqual(pool.rows.map((item) => item.masterchainAnchor.seqno), [100, 101]);
+  assert.equal(pool.head, 101);
+  assert.equal(pool.activeTransactions, 0);
+  await Promise.all([first.close(), second.close()]);
+});
 
 test("evicts a client when rollback fails and transaction state is uncertain", async () => {
   const pool = new MemoryPgPool();
