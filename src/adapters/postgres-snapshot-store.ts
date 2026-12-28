@@ -6,7 +6,8 @@ import type { SnapshotAcceptance, SnapshotAcceptanceStore } from "../server/snap
 export interface PgQueryResult<Row> { rows: Row[]; rowCount?: number | null }
 export interface PgClientLike {
   query<Row = Record<string, unknown>>(sql: string, values?: unknown[]): Promise<PgQueryResult<Row>>;
-  release(): void;
+  /** Pass an error to evict a client whose transaction state is uncertain. */
+  release(error?: Error | boolean): void;
 }
 export interface PgPoolLike {
   connect(): Promise<PgClientLike>;
@@ -37,6 +38,7 @@ export class PostgresSnapshotAcceptanceStore implements SnapshotAcceptanceStore 
     if (!Number.isFinite(observedMs)) throw new TypeError("Snapshot observedAt must be a valid timestamp");
     const client = await this.pool.connect();
     let inTransaction = false;
+    let releaseError: Error | undefined;
     try {
       await client.query("BEGIN");
       inTransaction = true;
@@ -86,11 +88,19 @@ export class PostgresSnapshotAcceptanceStore implements SnapshotAcceptanceStore 
       return { accepted: true };
     } catch (error) {
       if (inTransaction) {
-        try { await client.query("ROLLBACK"); } catch { /* preserve original failure */ }
+        try {
+          await client.query("ROLLBACK");
+        } catch (rollbackError) {
+          // A client with uncertain transaction state must not return to the
+          // shared pool as healthy. node-postgres destroys it on release(err).
+          releaseError = rollbackError instanceof Error
+            ? rollbackError
+            : new Error("PostgreSQL rollback failed");
+        }
       }
       throw error;
     } finally {
-      client.release();
+      client.release(releaseError);
     }
   }
 }
