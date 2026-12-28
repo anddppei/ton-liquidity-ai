@@ -132,6 +132,7 @@ test("PostgreSQL snapshot store: atomic freshness, global capacity and bounded h
   const schema = await readFile(new URL("../docs/postgres-snapshot-schema.sql", import.meta.url), "utf8");
   const poolId = "ci-generic-snapshot-retention-pool";
   const overflowPoolId = "ci-generic-snapshot-overflow-pool";
+  const racePoolIds = ["ci-generic-snapshot-race-a", "ci-generic-snapshot-race-b"];
   const store = new PostgresSnapshotAcceptanceStore(pool, 2);
   const snapshot = (observedAt, id = poolId) => ({
     poolId: id, dex: "stonfi", poolCurve: "constant_product",
@@ -140,7 +141,7 @@ test("PostgreSQL snapshot store: atomic freshness, global capacity and bounded h
   });
   try {
     await pool.query(schema);
-    await pool.query("DELETE FROM pool_snapshot_heads WHERE pool_id = ANY($1::text[])", [[poolId, overflowPoolId]]);
+    await pool.query("DELETE FROM pool_snapshot_heads WHERE pool_id = ANY($1::text[])", [[poolId, overflowPoolId, ...racePoolIds]]);
     await pool.query("DELETE FROM pool_snapshot_history WHERE pool_id = ANY($1::text[])", [[poolId, overflowPoolId]]);
     assert.deepEqual(await store.accept(snapshot("2026-12-27T13:00:00.000Z"), 1), { accepted: true });
     assert.deepEqual(await store.accept(snapshot("2026-12-27T13:01:00.000Z"), 1), { accepted: true });
@@ -158,6 +159,13 @@ test("PostgreSQL snapshot store: atomic freshness, global capacity and bounded h
       [poolId],
     );
     assert.match(head.rows[0].observed_at, /13:02:00/);
+
+    // Concurrent first observations for two pools must respect the single remaining global slot.
+    const raceResults = await Promise.all(racePoolIds.map((id, index) =>
+      store.accept(snapshot("2026-12-27T13:0" + (3 + index) + ":00.000Z", id), 2)
+    ));
+    assert.equal(raceResults.filter((result) => result.accepted).length, 1);
+    assert.equal(raceResults.filter((result) => !result.accepted && result.reason === "capacity").length, 1);
   } finally {
     await pool.query("DELETE FROM pool_snapshot_heads WHERE pool_id = ANY($1::text[])", [[poolId, overflowPoolId]]).catch(() => undefined);
     await pool.query("DELETE FROM pool_snapshot_history WHERE pool_id = ANY($1::text[])", [[poolId, overflowPoolId]]).catch(() => undefined);
