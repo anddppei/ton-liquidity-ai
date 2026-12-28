@@ -29,12 +29,16 @@ class MemoryPgPool implements StonV1SqlPool {
   rows: StonV1VerifiedPoolState[] = [];
   head: number | undefined;
   failHeadWrite = false;
+  failRollback = false;
+  releasedWithError: Error[] = [];
   activeTransactions = 0;
 
   async connect(): Promise<StonV1SqlClient> {
     let backup: { rows: StonV1VerifiedPoolState[]; head: number | undefined } | undefined;
     return {
-      release() {},
+      release(error?: Error) {
+        if (error) pool.releasedWithError.push(error);
+      },
       query: async <T extends Record<string, unknown>>(sql: string, values: unknown[] = []) => {
         if (sql === "BEGIN") {
           this.activeTransactions += 1;
@@ -47,6 +51,7 @@ class MemoryPgPool implements StonV1SqlPool {
           return { rows: [], rowCount: null };
         }
         if (sql === "ROLLBACK") {
+          if (this.failRollback) throw new Error("simulated rollback failure");
           this.activeTransactions -= 1;
           if (backup) { this.rows = backup.rows; this.head = backup.head; }
           backup = undefined;
@@ -156,5 +161,21 @@ test("treats an exact retry as idempotent and rejects a conflicting payload at t
   await assert.rejects(repository.append(conflict), /conflicting STON.fi V1 observation/);
   assert.equal(pool.rows.length, 1);
   assert.equal(pool.head, 100);
+  await repository.close();
+});
+
+
+test("evicts a client when rollback fails and transaction state is uncertain", async () => {
+  const pool = new MemoryPgPool();
+  const repository = new PostgresStonV1StateRepository(pool, { poolAddress: "pool-address" });
+  pool.failHeadWrite = true;
+  pool.failRollback = true;
+  await assert.rejects(
+    repository.append(state(100, 0, "a")),
+    (error: unknown) => error instanceof AggregateError
+      && error.message.includes("rollback also failed"),
+  );
+  assert.equal(pool.releasedWithError.length, 1);
+  assert.match(pool.releasedWithError[0]?.message ?? "", /simulated rollback failure/);
   await repository.close();
 });
