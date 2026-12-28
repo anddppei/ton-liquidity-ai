@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { PostgresStonV1StateRepository } from "../dist/adapters/stonfi-v1-state-postgres-repository.js";
+import { PostgresSnapshotAcceptanceStore } from "../dist/adapters/postgres-snapshot-store.js";
 
 const databaseUrl = process.env.DATABASE_URL;
 const Pool = databaseUrl ? (await import("pg")).Pool : undefined;
@@ -119,6 +120,47 @@ test("PostgreSQL adapter integration: locking, idempotency, rollback and restart
     await Promise.all([first.close(), second.close()]);
     await pool.query("DELETE FROM stonfi_v1_state_heads WHERE pool_address = $1", [poolAddress]).catch(() => undefined);
     await pool.query("DELETE FROM stonfi_v1_state_history WHERE pool_address = $1", [poolAddress]).catch(() => undefined);
+    await pool.end();
+  }
+});
+
+
+test("PostgreSQL snapshot store: atomic freshness, global capacity and bounded history", {
+  skip: !databaseUrl || !Pool,
+}, async () => {
+  const pool = new Pool({ connectionString: databaseUrl, max: 4 });
+  const schema = await readFile(new URL("../docs/postgres-snapshot-schema.sql", import.meta.url), "utf8");
+  const poolId = "ci-generic-snapshot-retention-pool";
+  const overflowPoolId = "ci-generic-snapshot-overflow-pool";
+  const store = new PostgresSnapshotAcceptanceStore(pool, 2);
+  const snapshot = (observedAt, id = poolId) => ({
+    poolId: id, dex: "stonfi", poolCurve: "constant_product",
+    token0: "TON", token1: "USDT", tvlUsd: 1000, volume24hUsd: 500,
+    feeRate: 0.002, observedAt, source: "https://toncenter.com/api/v2",
+  });
+  try {
+    await pool.query(schema);
+    await pool.query("DELETE FROM pool_snapshot_heads WHERE pool_id = ANY($1::text[])", [[poolId, overflowPoolId]]);
+    await pool.query("DELETE FROM pool_snapshot_history WHERE pool_id = ANY($1::text[])", [[poolId, overflowPoolId]]);
+    assert.deepEqual(await store.accept(snapshot("2026-12-27T13:00:00.000Z"), 1), { accepted: true });
+    assert.deepEqual(await store.accept(snapshot("2026-12-27T13:01:00.000Z"), 1), { accepted: true });
+    assert.deepEqual(await store.accept(snapshot("2026-12-27T13:02:00.000Z"), 1), { accepted: true });
+    assert.deepEqual(await store.accept(snapshot("2026-12-27T13:01:00.000Z"), 1), { accepted: false, reason: "stale" });
+    assert.deepEqual(await store.accept(snapshot("2026-12-27T13:00:00.000Z", overflowPoolId), 1), { accepted: false, reason: "capacity" });
+    const retained = await pool.query(
+      "SELECT observed_at::text AS observed_at FROM pool_snapshot_history WHERE pool_id = $1 ORDER BY observed_at",
+      [poolId],
+    );
+    assert.equal(retained.rows.length, 2, "snapshot history must respect the configured retention window");
+    assert.match(retained.rows[0].observed_at, /13:01:00/);
+    const head = await pool.query(
+      "SELECT observed_at::text AS observed_at FROM pool_snapshot_heads WHERE pool_id = $1",
+      [poolId],
+    );
+    assert.match(head.rows[0].observed_at, /13:02:00/);
+  } finally {
+    await pool.query("DELETE FROM pool_snapshot_heads WHERE pool_id = ANY($1::text[])", [[poolId, overflowPoolId]]).catch(() => undefined);
+    await pool.query("DELETE FROM pool_snapshot_history WHERE pool_id = ANY($1::text[])", [[poolId, overflowPoolId]]).catch(() => undefined);
     await pool.end();
   }
 });
