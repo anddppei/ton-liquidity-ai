@@ -15,7 +15,7 @@ test("STON.fi PostgreSQL schema matches the runtime adapter table and column con
   for (const column of ["pool_address", "masterchain_seqno", "root_hash", "observed_at", "state"]) {
     assert.match(schema, new RegExp(`\\b${column}\\b`));
   }
-  assert.match(schema, /PRIMARY KEY \\(pool_address, masterchain_seqno\\)/);
-  assert.match(schema, /FOREIGN KEY \\(pool_address, masterchain_seqno\\)/);
+  assert.ok(schema.includes("PRIMARY KEY (pool_address, masterchain_seqno)"));
+  assert.ok(schema.includes("FOREIGN KEY (pool_address, masterchain_seqno)"));
   assert.match(schema, /pg_advisory_xact_lock/);
 });
