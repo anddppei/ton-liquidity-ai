@@ -1,0 +1,59 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  PostgresSnapshotAcceptanceStore,
+  type PgClientLike,
+  type PgPoolLike,
+  type PgQueryResult,
+} from "./postgres-snapshot-store.js";
+import type { PoolSnapshot } from "../domain/types.js";
+
+const candidate: PoolSnapshot = {
+  poolId: "pool-1",
+  dex: "stonfi",
+  poolCurve: "constant_product",
+  token0: "TON",
+  token1: "USDT",
+  tvlUsd: 10_000,
+  volume24hUsd: 2_000,
+  feeRate: 0.002,
+  observedAt: "2026-12-28T12:00:00.000Z",
+  source: "https://toncenter.com/api/v2",
+};
+
+class FailingRollbackPool implements PgPoolLike {
+  releasedWith: Array<Error | boolean | undefined> = [];
+  async query<Row = Record<string, unknown>>(): Promise<PgQueryResult<Row>> {
+    return { rows: [] as Row[], rowCount: 0 };
+  }
+  async connect(): Promise<PgClientLike> {
+    return {
+      release: (error?: Error | boolean) => { this.releasedWith.push(error); },
+      query: async <Row = Record<string, unknown>>(sql: string): Promise<PgQueryResult<Row>> => {
+        if (sql === "ROLLBACK") throw new Error("rollback connection lost");
+        if (sql.startsWith("SELECT count(*)")) {
+          return { rows: [{ count: "0" }] as unknown as Row[], rowCount: 1 };
+        }
+        if (sql.startsWith("INSERT INTO pool_snapshot_heads")) {
+          throw new Error("head write failed");
+        }
+        return { rows: [] as Row[], rowCount: 0 };
+      },
+    };
+  }
+}
+
+test("evicts a PostgreSQL client when rollback fails", async () => {
+  const pool = new FailingRollbackPool();
+  const store = new PostgresSnapshotAcceptanceStore(pool, 2);
+  await assert.rejects(store.accept(candidate, 10), /head write failed/);
+  assert.equal(pool.releasedWith.length, 1);
+  assert.ok(pool.releasedWith[0] instanceof Error);
+  assert.match((pool.releasedWith[0] as Error).message, /rollback connection lost/);
+});
+
+test("rejects invalid PostgreSQL snapshot retention limits", () => {
+  const pool = new FailingRollbackPool();
+  assert.throws(() => new PostgresSnapshotAcceptanceStore(pool, 0), /historyLimitPerPool/);
+  assert.throws(() => new PostgresSnapshotAcceptanceStore(pool, Number.NaN), /historyLimitPerPool/);
+});
