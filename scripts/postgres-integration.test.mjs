@@ -142,7 +142,7 @@ test("PostgreSQL snapshot store: atomic freshness, global capacity and bounded h
   try {
     await pool.query(schema);
     await pool.query("DELETE FROM pool_snapshot_heads WHERE pool_id = ANY($1::text[])", [[poolId, overflowPoolId, ...racePoolIds]]);
-    await pool.query("DELETE FROM pool_snapshot_history WHERE pool_id = ANY($1::text[])", [[poolId, overflowPoolId]]);
+    await pool.query("DELETE FROM pool_snapshot_history WHERE pool_id = ANY($1::text[])", [[poolId, overflowPoolId, ...racePoolIds]]);
     assert.deepEqual(await store.accept(snapshot("2026-12-27T13:00:00.000Z"), 1), { accepted: true });
     assert.deepEqual(await store.accept(snapshot("2026-12-27T13:01:00.000Z"), 1), { accepted: true });
     assert.deepEqual(await store.accept(snapshot("2026-12-27T13:02:00.000Z"), 1), { accepted: true });
@@ -167,7 +167,7 @@ test("PostgreSQL snapshot store: atomic freshness, global capacity and bounded h
     assert.equal(raceResults.filter((result) => result.accepted).length, 1);
     assert.equal(raceResults.filter((result) => !result.accepted && result.reason === "capacity").length, 1);
   } finally {
-    await pool.query("DELETE FROM pool_snapshot_heads WHERE pool_id = ANY($1::text[])", [[poolId, overflowPoolId]]).catch(() => undefined);
+    await pool.query("DELETE FROM pool_snapshot_heads WHERE pool_id = ANY($1::text[])", [[poolId, overflowPoolId, ...racePoolIds]]).catch(() => undefined);
     await pool.query("DELETE FROM pool_snapshot_history WHERE pool_id = ANY($1::text[])", [[poolId, overflowPoolId]]).catch(() => undefined);
     await pool.end();
   }
