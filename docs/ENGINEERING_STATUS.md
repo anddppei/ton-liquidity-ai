@@ -39,7 +39,7 @@
 
 ## Not implemented
 - Production-ready DEX ingestion and verified fee/volume semantics for all providers.
-- Durable database and durable historical retention across process restarts (current history is bounded but process-local).
+- Live PostgreSQL deployment, migration execution, application startup wiring, and durable generic snapshot/paper-ledger storage. The STON.fi-specific PostgreSQL adapter exists and is unit-tested against an injected SQL client, but is not connected to a real database; the HTTP server still uses process-local stores.
 - Walk-forward validation, calibrated future IL forecasts, and strategy training.
 - Position-specific concentrated-liquidity valuation for TONCO.
 - TON Connect proof verification, Telegram bot notifications, and authenticated user sessions.
