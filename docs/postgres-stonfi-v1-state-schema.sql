@@ -1,63 +1,58 @@
--- PostgreSQL schema proposal for durable, verified STON.fi V1 pool-state observations.
--- This is a proposal only; no PostgreSQL driver or runtime adapter is configured.
--- Validate each incoming StonV1VerifiedPoolState with the application validator first.
+-- PostgreSQL schema used by src/adapters/stonfi-v1-state-postgres-repository.ts.
+-- Apply once through the deployment's migration process before enabling this adapter.
+-- Application validation remains authoritative; SQL constraints are defense in depth.
 
-CREATE TABLE IF NOT EXISTS ston_v1_pool_state_history (
+CREATE TABLE IF NOT EXISTS stonfi_v1_state_history (
   pool_address text NOT NULL CHECK (length(pool_address) BETWEEN 1 AND 256),
   masterchain_seqno bigint NOT NULL CHECK (masterchain_seqno >= 0),
-  masterchain_root_hash text NOT NULL CHECK (length(masterchain_root_hash) BETWEEN 1 AND 128),
+  root_hash text NOT NULL CHECK (
+    root_hash ~ '^[0-9a-fA-F]{64}$'
+    OR root_hash ~ '^[A-Za-z0-9+/]{43}=$'
+  ),
   observed_at timestamptz NOT NULL,
   state jsonb NOT NULL CHECK (jsonb_typeof(state) = 'object'),
   inserted_at timestamptz NOT NULL DEFAULT clock_timestamp(),
-  CONSTRAINT ston_v1_pool_state_history_pk
+  CONSTRAINT stonfi_v1_state_history_pk
     PRIMARY KEY (pool_address, masterchain_seqno),
-  CONSTRAINT ston_v1_pool_state_history_payload_identity CHECK ((
+  CONSTRAINT stonfi_v1_state_history_payload_identity CHECK ((
     state ->> 'dex' = 'stonfi'
     AND state ->> 'version' = 'v1'
     AND state ->> 'poolAddress' = pool_address
     AND (state #>> '{masterchainAnchor,seqno}')::bigint = masterchain_seqno
-    AND state #>> '{masterchainAnchor,rootHash}' = masterchain_root_hash
+    AND state #>> '{masterchainAnchor,rootHash}' = root_hash
     AND (state ->> 'observedAt')::timestamptz = observed_at
   ) IS TRUE)
 );
 
-CREATE INDEX IF NOT EXISTS ston_v1_pool_state_history_recent_idx
-  ON ston_v1_pool_state_history (pool_address, masterchain_seqno DESC);
+CREATE INDEX IF NOT EXISTS stonfi_v1_state_history_recent_idx
+  ON stonfi_v1_state_history (pool_address, masterchain_seqno DESC);
 
-CREATE TABLE IF NOT EXISTS ston_v1_pool_state_heads (
+CREATE TABLE IF NOT EXISTS stonfi_v1_state_heads (
   pool_address text PRIMARY KEY CHECK (length(pool_address) BETWEEN 1 AND 256),
   masterchain_seqno bigint NOT NULL CHECK (masterchain_seqno >= 0),
   updated_at timestamptz NOT NULL DEFAULT clock_timestamp(),
-  CONSTRAINT ston_v1_pool_state_heads_history_fk
+  CONSTRAINT stonfi_v1_state_heads_history_fk
     FOREIGN KEY (pool_address, masterchain_seqno)
-    REFERENCES ston_v1_pool_state_history (pool_address, masterchain_seqno)
+    REFERENCES stonfi_v1_state_history (pool_address, masterchain_seqno)
     ON DELETE RESTRICT
 );
 
--- Transaction contract for a future StonV1StateRepository implementation.
+-- Every writer for a pool must use the same transaction-scoped lock:
+-- SELECT pg_advisory_xact_lock(hashtextextended('stonfi-v1:' || pool_address, 0));
 --
--- BEGIN;
--- 1. Acquire pg_advisory_xact_lock(hashtextextended(pool_address, 0)).
---    Every writer for this pool must use the same lock derivation.
--- 2. Read the current head joined to its history row.
--- 3. If a head exists, validate the candidate against that committed state:
---    same pool/source/token-wallet identity, strictly increasing masterchain
---    seqno, and strictly increasing observation time. The application must
---    run validateStonV1StateTransition; SQL constraints are only a final guard.
--- 4. If no head exists, run validateStonV1StateSnapshot.
--- 5. INSERT the immutable history row. The (pool_address, seqno) primary key
---    rejects duplicate seqnos, including conflicting roots at the same seqno.
--- 6. INSERT the head or UPDATE it to the new seqno in this same transaction.
--- 7. COMMIT. Never expose a history row without its corresponding head update.
+-- Repository transaction order:
+-- 1. BEGIN and acquire the advisory lock.
+-- 2. Look up (pool_address, masterchain_seqno). An exact payload replay is
+--    idempotent; a different payload at the same seqno is a conflict.
+-- 3. Read the newest committed state and validate the forward transition.
+-- 4. INSERT immutable history, then UPSERT the head, then prune rows outside
+--    the configured newest-N retention window, all in the same transaction.
+-- 5. COMMIT. The head row is protected by its foreign key from being pruned.
 --
--- A repository instance should be scoped to one configured pool address.
--- list() should read newest-first with a configured bounded retention limit,
--- then return chronological order to match the in-memory/file implementations.
--- Retention is separate maintenance: never delete the row referenced by the
--- head; delete older rows only after verifying they are outside the retention
--- window. Restrict application roles from UPDATE/DELETE on history rows.
+-- Grant the runtime role SELECT/INSERT on history and SELECT/INSERT/UPDATE on
+-- heads. Do not grant UPDATE/DELETE on history to the application role.
+-- Retention is performed by the repository transaction while holding the
+-- per-pool advisory lock. list() returns retained rows oldest-first.
 --
--- This schema stores provider-returned claims. It does not authenticate RPC
--- providers, prove TON state, establish masterchain finality, or handle reorgs.
--- The current sequence validator requires forward observations and does not
--- implement canonical-chain ancestry verification.
+-- This stores provider-reported claims. It does not authenticate RPC providers,
+-- prove TON state, establish masterchain finality, or handle reorg ancestry.
