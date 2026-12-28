@@ -13,7 +13,8 @@ export interface StonV1SqlClient {
     text: string,
     values?: unknown[],
   ): Promise<{ rows: T[]; rowCount: number | null }>;
-  release(): void;
+  /** Pass an error to evict a client whose transaction state is uncertain. */
+  release(error?: Error): void;
 }
 
 export interface StonV1SqlPool {
@@ -87,6 +88,7 @@ export class PostgresStonV1StateRepository implements StonV1StateRepository {
       if (this.closed) throw new Error("STON.fi V1 PostgreSQL repository is closed");
       const client = await this.pool.connect();
       let inTransaction = false;
+      let releaseError: Error | undefined;
       try {
         await client.query("BEGIN");
         inTransaction = true;
@@ -144,10 +146,24 @@ export class PostgresStonV1StateRepository implements StonV1StateRepository {
         inTransaction = false;
         return transition;
       } catch (error) {
-        if (inTransaction) await client.query("ROLLBACK").catch(() => undefined);
+        if (inTransaction) {
+          try {
+            await client.query("ROLLBACK");
+          } catch (rollbackError) {
+            // A client with uncertain transaction state must not return to the
+            // shared pool as healthy. node-postgres destroys it on release(err).
+            releaseError = rollbackError instanceof Error
+              ? rollbackError
+              : new Error("PostgreSQL rollback failed");
+            throw new AggregateError(
+              [error, rollbackError],
+              "STON.fi V1 PostgreSQL operation failed and rollback also failed",
+            );
+          }
+        }
         throw error;
       } finally {
-        client.release();
+        client.release(releaseError);
       }
     });
     this.pending = operation.then(() => undefined, () => undefined);
