@@ -94,7 +94,7 @@ test("PostgreSQL adapter integration: locking, idempotency, rollback and restart
       $$;
     `);
     await pool.query(`CREATE TRIGGER ${triggerName} BEFORE INSERT OR UPDATE ON stonfi_v1_state_heads
-      FOR EACH ROW EXECUTE FUNCTION ${functionName}($$ ${poolAddress} $$)`);
+      FOR EACH ROW EXECUTE FUNCTION ${functionName}($tag${poolAddress}$tag$)`);
 
     await assert.rejects(first.append(state(102, 2, "c")), /integration test forced head write failure/);
     const rolledBack = await pool.query(
