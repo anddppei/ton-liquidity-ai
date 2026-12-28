@@ -20,7 +20,14 @@ interface CountRow { count: string }
  * The two advisory locks are always acquired in global-then-pool order.
  */
 export class PostgresSnapshotAcceptanceStore implements SnapshotAcceptanceStore {
-  constructor(private readonly pool: PgPoolLike) {}
+  constructor(
+    private readonly pool: PgPoolLike,
+    private readonly historyLimitPerPool = 288,
+  ) {
+    if (!Number.isSafeInteger(historyLimitPerPool) || historyLimitPerPool < 1) {
+      throw new RangeError("historyLimitPerPool must be a positive safe integer");
+    }
+  }
 
   async accept(snapshot: PoolSnapshot, maxSnapshots: number): Promise<SnapshotAcceptance> {
     if (!Number.isSafeInteger(maxSnapshots) || maxSnapshots < 1) {
@@ -66,6 +73,13 @@ export class PostgresSnapshotAcceptanceStore implements SnapshotAcceptanceStore 
          ON CONFLICT (pool_id) DO UPDATE
          SET observed_at = EXCLUDED.observed_at, updated_at = clock_timestamp()`,
         [snapshot.poolId, snapshot.observedAt],
+      );
+      // Keep a bounded audit window per pool. The just-written head is newest
+      // and remains protected by the head foreign key; pruning is atomic with
+      // the acceptance so retention cannot lag indefinitely after ingestion.
+      await client.query(
+        "DELETE FROM pool_snapshot_history WHERE pool_id = $1 AND observed_at NOT IN (SELECT observed_at FROM pool_snapshot_history WHERE pool_id = $1 ORDER BY observed_at DESC LIMIT $2)",
+        [snapshot.poolId, this.historyLimitPerPool],
       );
       await client.query("COMMIT");
       inTransaction = false;
