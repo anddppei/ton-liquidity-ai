@@ -36,8 +36,8 @@ class MemoryPgPool implements StonV1SqlPool {
   async connect(): Promise<StonV1SqlClient> {
     let backup: { rows: StonV1VerifiedPoolState[]; head: number | undefined } | undefined;
     return {
-      release(error?: Error) {
-        if (error) pool.releasedWithError.push(error);
+      release: (error?: Error) => {
+        if (error) this.releasedWithError.push(error);
       },
       query: async <T extends Record<string, unknown>>(sql: string, values: unknown[] = []) => {
         if (sql === "BEGIN") {
