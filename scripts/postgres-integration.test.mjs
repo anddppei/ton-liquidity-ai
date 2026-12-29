@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import { PostgresStonV1StateRepository } from "../dist/adapters/stonfi-v1-state-postgres-repository.js";
 import { PostgresSnapshotAcceptanceStore } from "../dist/adapters/postgres-snapshot-store.js";
 import { PostgresPaperLedger } from "../dist/adapters/postgres-paper-ledger.js";
+import { initializePersistence } from "../dist/server/persistence.js";
 
 const databaseUrl = process.env.DATABASE_URL;
 const Pool = databaseUrl ? (await import("pg")).Pool : undefined;
@@ -231,5 +232,56 @@ test("PostgreSQL paper ledger: durable upserts, validation and ordered open posi
   } finally {
     await pool.query("DELETE FROM paper_positions WHERE id = ANY($1::text[])", [ids]).catch(() => undefined);
     await pool.end();
+  }
+});
+
+
+test("HTTP persistence bootstrap: PostgreSQL schema verification, durable stores and runtime reinitialization", {
+  skip: !databaseUrl || !Pool,
+}, async () => {
+  const admin = new Pool({ connectionString: databaseUrl, max: 4 });
+  const schema = await readFile(new URL("../docs/postgres-persistence-schema.sql", import.meta.url), "utf8");
+  const poolId = "ci-http-persistence-bootstrap-pool";
+  const positionId = "ci-http-persistence-bootstrap-position";
+  const snapshot = {
+    poolId, dex: "stonfi", poolCurve: "constant_product",
+    token0: "TON", token1: "USDT", tvlUsd: 2500, volume24hUsd: 1250,
+    feeRate: 0.002, observedAt: "2026-12-29T12:00:00.000Z",
+    source: "https://toncenter.com/api/v2",
+  };
+  const position = {
+    id: positionId, poolId, openedAt: "2026-12-29T12:00:00.000Z",
+    entryValueUsd: 100, currentValueUsd: 101, feesEarnedUsd: 1,
+    rewardsEarnedUsd: 0, estimatedExitCostUsd: 0.25, status: "open",
+  };
+  let runtime;
+  try {
+    await admin.query(schema);
+    await admin.query("DELETE FROM pool_snapshot_heads WHERE pool_id = $1", [poolId]);
+    await admin.query("DELETE FROM pool_snapshot_history WHERE pool_id = $1", [poolId]);
+    await admin.query("DELETE FROM paper_positions WHERE id = $1", [positionId]);
+
+    const createPool = (connectionString) => new Pool({ connectionString, max: 3 });
+    runtime = await initializePersistence({ nodeEnv: "production", databaseUrl, createPool });
+    assert.equal(runtime.status.kind, "postgres");
+    await runtime.checkHealth();
+    assert.deepEqual(await runtime.snapshots.accept(snapshot, 10), { accepted: true });
+    await runtime.ledger.save(position);
+    assert.equal(await runtime.countSnapshots(), 1);
+    assert.deepEqual((await runtime.listSnapshots()).map((item) => item.poolId), [poolId]);
+    assert.deepEqual((await runtime.ledger.listOpen()).map((item) => item.id), [positionId]);
+
+    await runtime.close();
+    runtime = await initializePersistence({ nodeEnv: "production", databaseUrl, createPool });
+    await runtime.checkHealth();
+    assert.equal(await runtime.countSnapshots(), 1, "new runtime must restore the committed snapshot head");
+    assert.deepEqual((await runtime.listSnapshots()).map((item) => item.poolId), [poolId]);
+    assert.deepEqual((await runtime.ledger.listOpen()).map((item) => item.id), [positionId]);
+  } finally {
+    if (runtime) await runtime.close().catch(() => undefined);
+    await admin.query("DELETE FROM pool_snapshot_heads WHERE pool_id = $1", [poolId]).catch(() => undefined);
+    await admin.query("DELETE FROM pool_snapshot_history WHERE pool_id = $1", [poolId]).catch(() => undefined);
+    await admin.query("DELETE FROM paper_positions WHERE id = $1", [positionId]).catch(() => undefined);
+    await admin.end();
   }
 });
