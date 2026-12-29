@@ -26,6 +26,10 @@ function createPgPool(connectionString: string): ClosablePgPoolLike {
     connectionTimeoutMillis: 5_000,
     idleTimeoutMillis: 30_000,
   });
+  driver.on("error", () => {
+    // Avoid an unhandled EventEmitter error; /ready will independently probe connectivity.
+    console.error("Unexpected idle PostgreSQL client error");
+  });
   return {
     query: async <Row = Record<string, unknown>>(sql: string, values?: unknown[]) => {
       const result = await driver.query(sql, values as any[] | undefined);
