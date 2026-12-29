@@ -24,10 +24,13 @@ class FakePool implements ClosablePgPoolLike {
   constructor(private readonly columns: Column[], private readonly failConnection = false) {}
   async query<Row = Record<string, unknown>>(sql: string): Promise<PgQueryResult<Row>> {
     if (this.failConnection) throw new Error("database unavailable");
-    if (sql.includes("information_schema.columns")) {
-      return { rows: this.columns as Row[], rowCount: this.columns.length };
+    if (sql.includes("SELECT 1 AS ready")) {
+      return { rows: [{ ready: 1 }] as unknown as Row[], rowCount: 1 };
     }
-    return { rows: [{ "?column?": 1 }] as Row[], rowCount: 1 };
+    if (sql.includes("information_schema.columns")) {
+      return { rows: this.columns as unknown as Row[], rowCount: this.columns.length };
+    }
+    throw new Error("unexpected bootstrap query");
   }
   async connect() {
     throw new Error("connection client is not used during bootstrap");
