@@ -41,7 +41,7 @@ npm run dev
 
 Backend endpoints:
 - `GET /health` — liveness plus explicit persistence/readiness diagnostics.
-- `GET /ready` — readiness; returns HTTP 503 when durable persistence is unavailable or the live database probe fails.
+- `GET /ready` — readiness; returns HTTP 503 when durable persistence is unavailable, PostgreSQL is unreachable, or the required schema/types have drifted.
 - `GET /api/dashboard`
 - `POST /api/pools/snapshot`
 
