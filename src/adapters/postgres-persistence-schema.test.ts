@@ -1,11 +1,18 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { verifyPostgresPersistenceSchema } from "./postgres-persistence-schema.js";
-import type { PgPoolLike, PgQueryResult } from "./postgres-snapshot-store.js";
+import type { PgClientLike, PgPoolLike, PgQueryResult } from "./postgres-snapshot-store.js";
 
 class SchemaPool implements PgPoolLike {
   constructor(private readonly rows: Array<{ table_name: string; column_name: string }>) {}
-  async connect() { throw new Error("connect must not be called by schema verification"); }
+  async connect(): Promise<PgClientLike> {
+    return {
+      query: async <Row = Record<string, unknown>>(): Promise<PgQueryResult<Row>> => {
+        throw new Error("client query must not be called by schema verification");
+      },
+      release: () => undefined,
+    };
+  }
   async query<Row = Record<string, unknown>>(sql: string, values?: unknown[]): Promise<PgQueryResult<Row>> {
     assert.match(sql, /information_schema\.columns/);
     assert.deepEqual(values, [["pool_snapshot_history", "pool_snapshot_heads", "paper_positions"]]);
