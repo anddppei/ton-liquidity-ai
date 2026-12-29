@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { initializePersistence, type ClosablePgPoolLike } from "./persistence.js";
-import type { PgQueryResult } from "../adapters/postgres-snapshot-store.js";
+import type { PgClientLike, PgQueryResult } from "../adapters/postgres-snapshot-store.js";
 
 type Column = { table_name: string; column_name: string; udt_name: string };
 function completeSchema(): Column[] {
@@ -32,8 +32,13 @@ class FakePool implements ClosablePgPoolLike {
     }
     throw new Error("unexpected bootstrap query");
   }
-  async connect() {
-    throw new Error("connection client is not used during bootstrap");
+  async connect(): Promise<PgClientLike> {
+    return {
+      query: async <Row = Record<string, unknown>>(): Promise<PgQueryResult<Row>> => {
+        throw new Error("connection client is not used during bootstrap");
+      },
+      release: () => undefined,
+    };
   }
   async end(): Promise<void> { this.closed = true; }
 }
