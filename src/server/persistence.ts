@@ -5,20 +5,19 @@ import { verifyPostgresPersistenceHealth } from "../adapters/postgres-persistenc
 import { PostgresSnapshotAcceptanceStore, type PgPoolLike } from "../adapters/postgres-snapshot-store.js";
 import { InMemorySnapshotStore, type SnapshotAcceptanceStore } from "./snapshot-store.js";
 import type { PersistenceStatus } from "./readiness.js";
+import type { PoolSnapshot } from "../domain/types.js";
 
 export interface ClosablePgPoolLike extends PgPoolLike {
   end(): Promise<void>;
 }
 
 export interface PersistenceRuntime {
-  snapshots: SnapshotAcceptanceStore & {
-    readonly size?: number;
-    list?(): unknown[];
-    listLatest?(): Promise<unknown[]>;
-    countPools?(): Promise<number>;
-  };
+  snapshots: SnapshotAcceptanceStore;
   ledger: PaperLedger;
   status: PersistenceStatus;
+  countSnapshots(): Promise<number>;
+  listSnapshots(): Promise<PoolSnapshot[]>;
+  checkHealth(): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -39,10 +38,14 @@ export async function initializePersistence(options: PersistenceOptions): Promis
     if (nodeEnv === "production") {
       throw new Error("Production requires DATABASE_URL; process-local persistence is not permitted");
     }
+    const snapshots = new InMemorySnapshotStore();
     return {
-      snapshots: new InMemorySnapshotStore(),
+      snapshots,
       ledger: new MemoryPaperLedger(),
       status: { kind: "process_memory", durable: false, restartSafe: false },
+      countSnapshots: async () => snapshots.size,
+      listSnapshots: async () => snapshots.list(),
+      checkHealth: async () => undefined,
       close: async () => undefined,
     };
   }
@@ -51,10 +54,19 @@ export async function initializePersistence(options: PersistenceOptions): Promis
   const pool = createPool(databaseUrl);
   try {
     await verifyPostgresPersistenceHealth(pool);
+    const snapshots = new PostgresSnapshotAcceptanceStore(pool);
     return {
-      snapshots: new PostgresSnapshotAcceptanceStore(pool),
+      snapshots,
       ledger: new PostgresPaperLedger(pool),
       status: { kind: "postgres", durable: true, restartSafe: true },
+      countSnapshots: () => snapshots.countPools(),
+      listSnapshots: () => snapshots.listLatest(),
+      checkHealth: async () => {
+        const probe = await pool.query<{ ready: number }>("SELECT 1 AS ready");
+        if (probe.rows.length !== 1 || Number(probe.rows[0]?.ready) !== 1) {
+          throw new Error("PostgreSQL readiness probe failed");
+        }
+      },
       close: () => pool.end(),
     };
   } catch (error) {
