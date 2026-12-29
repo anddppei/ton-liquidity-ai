@@ -15,6 +15,7 @@ export interface PgPoolLike {
 }
 interface HeadRow { observed_at: Date | string }
 interface CountRow { count: string }
+interface SnapshotRow { snapshot: PoolSnapshot }
 
 /**
  * Transactional acceptance store. Database schema: docs/postgres-snapshot-schema.sql.
@@ -30,6 +31,34 @@ export class PostgresSnapshotAcceptanceStore implements SnapshotAcceptanceStore 
     }
   }
 
+  /** Number of pools with a committed current head. */
+  async countPools(): Promise<number> {
+    const result = await this.pool.query<CountRow>(
+      "SELECT count(*)::text AS count FROM pool_snapshot_heads",
+    );
+    const count = Number(result.rows[0]?.count ?? "0");
+    if (!Number.isSafeInteger(count) || count < 0) {
+      throw new Error("PostgreSQL returned an invalid snapshot pool count");
+    }
+    return count;
+  }
+
+  /** Current accepted snapshot per pool, ordered by pool ID for stable dashboards. */
+  async listLatest(): Promise<PoolSnapshot[]> {
+    const result = await this.pool.query<SnapshotRow>(
+      `SELECT history.snapshot
+       FROM pool_snapshot_heads AS head
+       JOIN pool_snapshot_history AS history
+         ON history.pool_id = head.pool_id AND history.observed_at = head.observed_at
+       ORDER BY head.pool_id`,
+    );
+    return result.rows.map(({ snapshot }) => {
+      if (!snapshot || typeof snapshot !== "object" || Array.isArray(snapshot)) {
+        throw new Error("PostgreSQL returned an invalid persisted pool snapshot");
+      }
+      return { ...snapshot };
+    });
+  }
   async accept(snapshot: PoolSnapshot, maxSnapshots: number): Promise<SnapshotAcceptance> {
     if (!Number.isSafeInteger(maxSnapshots) || maxSnapshots < 1) {
       throw new RangeError("maxSnapshots must be a positive safe integer");
