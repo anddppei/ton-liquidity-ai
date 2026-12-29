@@ -160,6 +160,12 @@ test("PostgreSQL snapshot store: atomic freshness, global capacity and bounded h
       [poolId],
     );
     assert.match(head.rows[0].observed_at, /13:02:00/);
+    assert.equal(await store.countPools(), 1, "pool count must reflect committed heads only");
+    const latestSnapshots = await store.listLatest();
+    assert.equal(latestSnapshots.length, 1, "latest snapshot query must return one row per pool");
+    assert.equal(latestSnapshots[0].poolId, poolId);
+    assert.equal(latestSnapshots[0].observedAt, "2026-12-27T13:02:00.000Z");
+    assert.equal(latestSnapshots[0].tvlUsd, 1000);
 
     // Concurrent first observations for two pools must respect the single remaining global slot.
     const raceResults = await Promise.all(racePoolIds.map((id, index) =>
