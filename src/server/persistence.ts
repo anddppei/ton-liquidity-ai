@@ -1,7 +1,7 @@
 import { MemoryPaperLedger } from "../paper/ledger.js";
 import type { PaperLedger } from "../paper/ledger.js";
 import { PostgresPaperLedger } from "../adapters/postgres-paper-ledger.js";
-import { verifyPostgresPersistenceSchema } from "../adapters/postgres-persistence-schema.js";
+import { verifyPostgresPersistenceHealth } from "../adapters/postgres-persistence-health.js";
 import { PostgresSnapshotAcceptanceStore, type PgPoolLike } from "../adapters/postgres-snapshot-store.js";
 import { InMemorySnapshotStore, type SnapshotAcceptanceStore } from "./snapshot-store.js";
 import type { PersistenceStatus } from "./readiness.js";
@@ -50,8 +50,7 @@ export async function initializePersistence(options: PersistenceOptions): Promis
 
   const pool = createPool(databaseUrl);
   try {
-    await pool.query("SELECT 1");
-    await verifyPostgresPersistenceSchema(pool);
+    await verifyPostgresPersistenceHealth(pool);
     return {
       snapshots: new PostgresSnapshotAcceptanceStore(pool),
       ledger: new PostgresPaperLedger(pool),
