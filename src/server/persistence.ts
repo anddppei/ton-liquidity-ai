@@ -61,12 +61,9 @@ export async function initializePersistence(options: PersistenceOptions): Promis
       status: { kind: "postgres", durable: true, restartSafe: true },
       countSnapshots: () => snapshots.countPools(),
       listSnapshots: () => snapshots.listLatest(),
-      checkHealth: async () => {
-        const probe = await pool.query<{ ready: number }>("SELECT 1 AS ready");
-        if (probe.rows.length !== 1 || Number(probe.rows[0]?.ready) !== 1) {
-          throw new Error("PostgreSQL readiness probe failed");
-        }
-      },
+      // Recheck both connectivity and schema compatibility on every readiness probe.
+      // A database that remains reachable after an incompatible schema change is not ready.
+      checkHealth: () => verifyPostgresPersistenceHealth(pool),
       close: () => pool.end(),
     };
   } catch (error) {
