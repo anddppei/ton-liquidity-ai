@@ -61,7 +61,6 @@ async function startServer(): Promise<void> {
     createPool: createPgPool,
   });
   const readiness = assessServerReadiness(process.env.NODE_ENV, persistence.status);
-  const decisions = new Map<string, ReturnType<typeof assessPool>>();
   const MAX_SNAPSHOTS = 2_000;
   const allowedOrigins = (process.env.CORS_ORIGIN ?? "").split(",").map((origin) => origin.trim()).filter(Boolean);
 
@@ -108,7 +107,7 @@ async function startServer(): Promise<void> {
         ]);
         return send(res, 200, {
           mode: "paper", executionEnabled: false, persistence: persistence.status,
-          poolsTracked, assessments: [...decisions.values()], openPaperPositions,
+          poolsTracked, assessments: snapshots.map((snapshot) => assessPool(snapshot)), openPaperPositions,
           dataFreshness: summarizeSnapshotFreshness(snapshots),
         });
       }
@@ -130,7 +129,6 @@ async function startServer(): Promise<void> {
           }
           return send(res, 409, { error: "Snapshot is not newer than the latest accepted observation" });
         }
-        decisions.set(body.poolId, assessment);
         return send(res, 202, { accepted: true, assessment });
       }
       return send(res, 404, { error: "Not found" });
