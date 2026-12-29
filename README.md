@@ -41,13 +41,15 @@ npm run dev
 
 Backend endpoints:
 - `GET /health` — liveness plus explicit persistence/readiness diagnostics.
-- `GET /ready` — readiness; returns HTTP 503 in production until durable storage is integrated.
+- `GET /ready` — readiness; returns HTTP 503 when durable persistence is unavailable or the live database probe fails.
 - `GET /api/dashboard`
 - `POST /api/pools/snapshot`
 
 Set a randomly generated `INGEST_API_TOKEN` of at least 32 characters in production and send it as a Bearer token when ingesting snapshots. Production startup fails closed if the token is missing or too short. Only `TRADING_MODE=paper` is accepted.
 
-**Persistence limitation:** the current HTTP snapshot store and paper ledger are process-memory only. `/health` and dashboard explicitly report `persistence.kind=process_memory`, `durable=false`, and `restartSafe=false`. In production, `/ready` returns 503 rather than falsely advertising readiness. The standalone STON.fi V1 PostgreSQL repository is not yet wired into this HTTP server; its existence must not be interpreted as deployed database persistence.
+**Persistence:** local development uses process-memory stores when `DATABASE_URL` is unset. Production requires `DATABASE_URL` and never falls back to memory. Before starting with PostgreSQL, apply `docs/postgres-persistence-schema.sql` using a controlled migration process; startup performs a live `SELECT 1` plus read-only schema/type verification and exits on failure. No schema migrations are run automatically. The HTTP server uses PostgreSQL for accepted snapshot history/current heads and paper positions, restores dashboard snapshots from the database, and checks database connectivity on `/ready` and `/health`. `SIGINT`/`SIGTERM` stop accepting HTTP requests and close the database pool. Store credentials only in the hosting provider's secret environment settings.
+
+PostgreSQL durability does not mean the service has been deployed or externally provisioned. The database, schema, and `DATABASE_URL` still need to be configured in the hosting environment. `/health` remains a liveness endpoint (HTTP 200) and reports `ready=false` when the database probe fails; `/ready` returns HTTP 503 in that case.
 
 ## Run the Telegram Mini App locally
 ```bash
