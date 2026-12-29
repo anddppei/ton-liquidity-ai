@@ -21,7 +21,10 @@ function completeSchema(): Column[] {
 
 class FakePool implements ClosablePgPoolLike {
   closed = false;
-  constructor(private readonly columns: Column[], private readonly failConnection = false) {}
+  failConnection: boolean;
+  constructor(private readonly columns: Column[], failConnection = false) {
+    this.failConnection = failConnection;
+  }
   async query<Row = Record<string, unknown>>(sql: string): Promise<PgQueryResult<Row>> {
     if (this.failConnection) throw new Error("database unavailable");
     if (sql.includes("SELECT 1 AS ready")) {
@@ -81,4 +84,13 @@ test("PostgreSQL bootstrap closes the pool when the database is unreachable", as
     nodeEnv: "production", databaseUrl: "postgres://test.invalid/db", createPool: () => pool,
   }), /database unavailable/);
   assert.equal(pool.closed, true);
+});
+test("live readiness probe fails when PostgreSQL becomes unavailable after startup", async () => {
+  const pool = new FakePool(completeSchema());
+  const runtime = await initializePersistence({
+    nodeEnv: "production", databaseUrl: "postgres://test.invalid/db", createPool: () => pool,
+  });
+  pool.failConnection = true;
+  await assert.rejects(runtime.checkHealth(), /database unavailable/);
+  await runtime.close();
 });
