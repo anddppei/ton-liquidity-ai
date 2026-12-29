@@ -197,6 +197,9 @@ test("PostgreSQL paper ledger: durable upserts, validation and ordered open posi
     const opened = await ledger.listOpen();
     assert.deepEqual(opened.map((item) => item.id), [ids[0], ids[1]]);
     assert.equal(opened[0].currentValueUsd, 105);
+    // A fresh adapter instance must observe the committed records.
+    const restartedLedger = new PostgresPaperLedger(pool);
+    assert.deepEqual((await restartedLedger.listOpen()).map((item) => item.id), [ids[0], ids[1]]);
 
     await ledger.save(position(ids[0], "2026-12-28T12:00:00.000Z", {
       currentValueUsd: 111, feesEarnedUsd: 3,
