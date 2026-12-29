@@ -87,6 +87,6 @@ Values below are illustrative only, not live pool data.
 - Constant-product IL math is a historical scenario formula, not a future price predictor. It is not valid for stable-swap or concentrated-liquidity positions.
 - The backtester is for 50/50 full-range constant-product pools. It approximates fee share using initial capital divided by interval TVL and requires interval volume plus position-attributable reward/cost inputs.
 - Net LP return remains unavailable until IL, fees/rewards, gas, slippage, and exit costs can be estimated for a specific position and holding horizon.
-- Provider adapters, durable HTTP storage, historical market-data collection, walk-forward validation, calibrated IL forecasts, TGCloud deployment, TON Connect proof verification, and security audit remain incomplete.
+- Production DEX data ingestion and provider verification, historical market-data collection, strategy training/calibrated IL forecasts, TGCloud deployment, TON Connect proof verification, backup/restore validation, monitoring, and security audit remain incomplete. Generic HTTP snapshots and paper positions already use PostgreSQL when `DATABASE_URL` is configured; production startup verifies connectivity/schema and fails closed, but the managed database still must be provisioned and operated.
 
 See [engineering status](docs/ENGINEERING_STATUS.md), [backtest formulas and assumptions](docs/BACKTESTING.md), and [DEX data-source research](docs/DATA_SOURCES.md).
