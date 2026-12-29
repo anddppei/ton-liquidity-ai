@@ -22,7 +22,7 @@ function completeSchema(): Column[] {
 class FakePool implements ClosablePgPoolLike {
   closed = false;
   failConnection: boolean;
-  constructor(private readonly columns: Column[], failConnection = false) {
+  constructor(public columns: Column[], failConnection = false) {
     this.failConnection = failConnection;
   }
   async query<Row = Record<string, unknown>>(sql: string): Promise<PgQueryResult<Row>> {
@@ -92,5 +92,15 @@ test("live readiness probe fails when PostgreSQL becomes unavailable after start
   });
   pool.failConnection = true;
   await assert.rejects(runtime.checkHealth(), /database unavailable/);
+  await runtime.close();
+});
+
+test("live readiness probe fails when the persistence schema drifts after startup", async () => {
+  const pool = new FakePool(completeSchema());
+  const runtime = await initializePersistence({
+    nodeEnv: "production", databaseUrl: "postgres://test.invalid/db", createPool: () => pool,
+  });
+  pool.columns = [];
+  await assert.rejects(runtime.checkHealth(), /PostgreSQL persistence schema is incompatible/);
   await runtime.close();
 });
