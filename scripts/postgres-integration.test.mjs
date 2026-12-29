@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { PostgresStonV1StateRepository } from "../dist/adapters/stonfi-v1-state-postgres-repository.js";
 import { PostgresSnapshotAcceptanceStore } from "../dist/adapters/postgres-snapshot-store.js";
+import { PostgresPaperLedger } from "../dist/adapters/postgres-paper-ledger.js";
 
 const databaseUrl = process.env.DATABASE_URL;
 const Pool = databaseUrl ? (await import("pg")).Pool : undefined;
@@ -168,7 +169,58 @@ test("PostgreSQL snapshot store: atomic freshness, global capacity and bounded h
     assert.equal(raceResults.filter((result) => !result.accepted && result.reason === "capacity").length, 1);
   } finally {
     await pool.query("DELETE FROM pool_snapshot_heads WHERE pool_id = ANY($1::text[])", [[poolId, overflowPoolId, ...racePoolIds]]).catch(() => undefined);
-    await pool.query("DELETE FROM pool_snapshot_history WHERE pool_id = ANY($1::text[])", [[poolId, overflowPoolId]]).catch(() => undefined);
+    await pool.query("DELETE FROM pool_snapshot_history WHERE pool_id = ANY($1::text[])", [[poolId, overflowPoolId, ...racePoolIds]]).catch(() => undefined);
+    await pool.end();
+  }
+});
+
+
+test("PostgreSQL paper ledger: durable upserts, validation and ordered open positions", {
+  skip: !databaseUrl || !Pool,
+}, async () => {
+  const pool = new Pool({ connectionString: databaseUrl, max: 3 });
+  const schema = await readFile(new URL("../docs/postgres-persistence-schema.sql", import.meta.url), "utf8");
+  const ids = ["ci-paper-ledger-a", "ci-paper-ledger-b"];
+  const ledger = new PostgresPaperLedger(pool);
+  const position = (id, openedAt, overrides = {}) => ({
+    id, poolId: "ci-paper-ledger-pool", openedAt,
+    entryValueUsd: 100, currentValueUsd: 105, feesEarnedUsd: 2,
+    rewardsEarnedUsd: 1, estimatedExitCostUsd: 0.5, status: "open",
+    ...overrides,
+  });
+
+  try {
+    await pool.query(schema);
+    await pool.query("DELETE FROM paper_positions WHERE id = ANY($1::text[])", [ids]);
+    await ledger.save(position(ids[1], "2026-12-28T12:01:00.000Z"));
+    await ledger.save(position(ids[0], "2026-12-28T12:00:00.000Z"));
+    const opened = await ledger.listOpen();
+    assert.deepEqual(opened.map((item) => item.id), [ids[0], ids[1]]);
+    assert.equal(opened[0].currentValueUsd, 105);
+
+    await ledger.save(position(ids[0], "2026-12-28T12:00:00.000Z", {
+      currentValueUsd: 111, feesEarnedUsd: 3,
+    }));
+    const updated = await ledger.listOpen();
+    assert.equal(updated.length, 2, "upsert must not create duplicate paper positions");
+    assert.equal(updated[0].currentValueUsd, 111);
+    assert.equal(updated[0].feesEarnedUsd, 3);
+
+    await ledger.save(position(ids[0], "2026-12-28T12:00:00.000Z", { status: "closed" }));
+    const remaining = await ledger.listOpen();
+    assert.deepEqual(remaining.map((item) => item.id), [ids[1]]);
+
+    await assert.rejects(
+      ledger.save(position("ci-paper-ledger-invalid", "2026-12-28T12:00:00.000Z", { currentValueUsd: -1 })),
+      /finite and non-negative/,
+    );
+    const invalidCount = await pool.query(
+      "SELECT count(*)::int AS count FROM paper_positions WHERE id = $1",
+      ["ci-paper-ledger-invalid"],
+    );
+    assert.equal(invalidCount.rows[0].count, 0, "invalid paper positions must not be persisted");
+  } finally {
+    await pool.query("DELETE FROM paper_positions WHERE id = ANY($1::text[])", [ids]).catch(() => undefined);
     await pool.end();
   }
 });
