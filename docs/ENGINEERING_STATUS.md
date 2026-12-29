@@ -298,3 +298,6 @@ These adapters are not yet wired into `src/server.ts`: the server still uses pro
 ### PostgreSQL persistence schema type verification
 
 Strengthened `verifyPostgresPersistenceSchema` to validate PostgreSQL native column types in addition to required column names. The verifier now rejects incompatible types such as `text` where the persistence contract requires `jsonb`, `timestamptz`, or `numeric`, and reports missing and incompatible columns separately. Added regression coverage for incompatible native types. Verification remains read-only and does not apply migrations or connect the verifier to HTTP startup; production readiness remains degraded until full server lifecycle wiring is implemented.
+### Live PostgreSQL persistence health probe
+
+Added `verifyPostgresPersistenceHealth(pool)`: it executes a live `SELECT 1` probe and then verifies the required persistence schema and native column types. A configured connection string is not considered proof of health; either query failure or schema mismatch rejects verification. The check is read-only and intended as a startup/readiness building block. It is not yet wired into the HTTP server, and the server continues to use process-local stores with production readiness degraded.
