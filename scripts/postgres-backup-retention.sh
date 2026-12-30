@@ -29,6 +29,14 @@ shopt -s nullglob
 backups=("$BACKUP_DIR"/ton-liquidity-"$PGDATABASE"-????????T??????Z.dump)
 complete=()
 for dump in "${backups[@]}"; do
+  name="$(basename -- "$dump")"
+  prefix="ton-liquidity-${PGDATABASE}-"
+  stamp="${name#"$prefix"}"
+  stamp="${stamp%.dump}"
+  if [[ "$name" != "$prefix"* || ! "$stamp" =~ ^[0-9]{8}T[0-9]{6}Z$ ]]; then
+    printf "Skipping non-canonical backup filename: %s\n" "$dump" >&2
+    continue
+  fi
   sum="${dump}.sha256"
   if [[ ! -f "$dump" || -L "$dump" || ! -s "$dump" ]]; then
     printf 'Skipping unsafe or empty backup artifact: %s\n' "$dump" >&2
