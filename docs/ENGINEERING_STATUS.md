@@ -360,4 +360,8 @@ Retention now validates canonical UTC timestamp filenames and rechecks SHA-256 i
 Fixed a lifecycle edge case in `StonV1ObservationSupervisor`: a manually triggered observation cycle can run while the periodic supervisor is in the `stopped` state. Previously, calling `stop()` in that situation returned immediately instead of draining the active operation. `stop()` now enters `stopping` and waits for that in-flight cycle even if `start()` was never called; `runCycle()` rejects new work while stopping. Added a regression test covering the manual-cycle shutdown path and rejection of a new cycle during shutdown.
 
 This remains process-local orchestration. It does not cancel a provider request that never resolves, impose a network timeout, or coordinate multiple service replicas. A hung underlying operation can therefore still delay graceful shutdown; provider-level deadlines and distributed ownership remain separate operational work.
+### TON Center masterchain anchor consistency
+The TON Center read provider now rejects a second masterchain anchor that reports a different root hash for a seqno already captured by that provider instance. Previously, the seqno-keyed anchor cache could silently replace the root for the same seqno, potentially allowing a getter in an in-flight read context to be associated with a conflicting anchor. The provider now fails closed and preserves the original cached anchor. Added a regression test with two different roots returned for the same seqno.
+
+This is a local consistency guard, not a cryptographic proof of TON finality or fork resolution. The provider still trusts TON Center's API response and its block metadata; independent proof verification remains unimplemented.
 
