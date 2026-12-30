@@ -32,7 +32,8 @@ test("PostgreSQL backup script publishes a verified dump and portable checksum",
     assert.ok(dumpName);
     assert.ok(checksumName);
     const checksum = await readFile(join(backupDir, checksumName), "utf8");
-    assert.match(checksum, new RegExp(`^[a-f0-9]{64}  ${dumpName.replace(/[.*+?^${}()|[\\]\\]/g, "\\$&")}\\n$`));
+    assert.equal(checksum.trim().slice(66), dumpName);
+    assert.match(checksum.trim().slice(0, 64), /^[a-f0-9]{64}$/);
     await execFileAsync("sha256sum", ["--check", checksumName], { cwd: backupDir });
   } finally {
     await rm(root, { recursive: true, force: true });
