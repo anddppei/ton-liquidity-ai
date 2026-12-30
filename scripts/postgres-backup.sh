@@ -25,7 +25,14 @@ final_dump="$BACKUP_DIR/${base}.dump"
 final_sum="$BACKUP_DIR/${base}.dump.sha256"
 tmp_dump="$BACKUP_DIR/.${base}.dump.partial.$$"
 tmp_sum="$BACKUP_DIR/.${base}.dump.sha256.partial.$$"
-cleanup() { rm -f -- "$tmp_dump" "$tmp_sum"; }
+dump_published=0
+sum_published=0
+cleanup() {
+  rm -f -- "$tmp_dump" "$tmp_sum"
+  if [[ "$dump_published" == "1" && "$sum_published" == "0" ]]; then
+    rm -f -- "$final_dump"
+  fi
+}
 trap cleanup EXIT
 
 if [[ -e "$final_dump" || -e "$final_sum" ]]; then
@@ -41,9 +48,13 @@ printf '%s  %s' "$digest" "$(basename -- "$final_dump")" > "$tmp_sum"
 printf '\n' >> "$tmp_sum"
 test -s "$tmp_sum"
 
-# Publish only fully written and inspected artifacts. A consumer should treat
-# the checksum sidecar as the completion marker and ignore dumps without it.
-mv -- "$tmp_dump" "$final_dump"
-mv -- "$tmp_sum" "$final_sum"
+# Publish with same-directory hard links: ln fails rather than overwriting an
+# artifact created concurrently. The checksum sidecar is the completion marker.
+ln -- "$tmp_dump" "$final_dump"
+dump_published=1
+rm -- "$tmp_dump"
+ln -- "$tmp_sum" "$final_sum"
+sum_published=1
+rm -- "$tmp_sum"
 trap - EXIT
 printf 'Backup created: %s\nChecksum: %s\n' "$final_dump" "$final_sum"
