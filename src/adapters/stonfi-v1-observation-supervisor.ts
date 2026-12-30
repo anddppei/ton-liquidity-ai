@@ -84,6 +84,9 @@ export class StonV1ObservationSupervisor {
    * provider/storage exception text is deliberately never retained.
    */
   runCycle(): Promise<StonV1ObservationCycle> {
+    if (this.status === "stopping") {
+      return Promise.reject(new Error("STON.fi observation supervisor is stopping"));
+    }
     if (this.inFlight) return this.inFlight;
 
     const operation = this.executeCycle();
@@ -97,7 +100,7 @@ export class StonV1ObservationSupervisor {
   /** Stops future scheduling and waits for the current read/persist cycle. */
   stop(): Promise<void> {
     if (this.stopPromise) return this.stopPromise;
-    if (this.status === "stopped") return Promise.resolve();
+    if (this.status === "stopped" && !this.inFlight) return Promise.resolve();
     this.status = "stopping";
     if (this.timer) clearTimeout(this.timer);
     this.timer = undefined;
