@@ -37,7 +37,8 @@ pg_dump --format=custom --no-owner --no-privileges --file="$tmp_dump"
 test -s "$tmp_dump"
 pg_restore --list "$tmp_dump" >/dev/null
 digest="$(sha256sum -- "$tmp_dump" | awk '{print $1}')"
-printf '%s  %s\n' "$digest" "$(basename -- "$final_dump")" > "$tmp_sum"
+printf '%s  %s' "$digest" "$(basename -- "$final_dump")" > "$tmp_sum"
+printf '\n' >> "$tmp_sum"
 test -s "$tmp_sum"
 
 # Publish only fully written and inspected artifacts. A consumer should treat
