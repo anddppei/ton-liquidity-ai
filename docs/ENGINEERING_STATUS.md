@@ -342,3 +342,9 @@ Added `scripts/postgres-backup-script.test.mjs` to cover successful publication/
 
 
 The backup publisher was hardened after CI exposed a checksum-sidecar newline regression: the sidecar now receives an explicit newline write, and publication uses same-directory hard links so concurrent runs cannot overwrite an existing dump or checksum. If checksum publication fails after the dump link is created, the EXIT cleanup removes that incomplete dump. The script tests now assert a real newline and cover archive-inspection failure cleanup. These latest changes still require a fresh CI run; they are not yet CI-verified.
+### PostgreSQL backup freshness and integrity verification
+
+Added `scripts/postgres-backup-verify.sh` to fail closed unless the newest UTC-timestamped backup for `PGDATABASE` is a non-empty regular file, has a matching non-symlink checksum sidecar with the exact expected digest/name and newline format, passes SHA-256 verification, and is younger than `MAX_BACKUP_AGE_SECONDS` (default 86400). It rejects missing backups, missing or malformed sidecars, checksum tampering, symlink backup directories/artifacts, future mtimes, and stale backups.
+
+Added `scripts/postgres-backup-verify.test.mjs` for fresh valid backup, missing sidecar, stale backup, and checksum-tampering cases, and wired it into the `verify` CI job. Run it operationally with `PGDATABASE`, `BACKUP_DIR`, and optionally `MAX_BACKUP_AGE_SECONDS` set, for example: `PGDATABASE=ton_liquidity BACKUP_DIR=/secure/backups MAX_BACKUP_AGE_SECONDS=86400 bash scripts/postgres-backup-verify.sh`. This is a check command only; it does not schedule backups, send alerts, encrypt or upload artifacts, or replace a restore drill.
+
