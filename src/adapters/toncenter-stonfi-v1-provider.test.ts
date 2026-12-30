@@ -389,3 +389,24 @@ test("TON Center provider bounds direct expected-liquidity inputs before RPC", a
   assert.equal(getterCalls, 0);
 });
 
+test("TON Center provider rejects conflicting roots for a previously seen masterchain seqno", async () => {
+  let anchorReads = 0;
+  const conflictingRoot = Buffer.alloc(32, 0x88).toString("base64");
+  const fetchImpl: typeof fetch = async () => {
+    anchorReads += 1;
+    return response({
+      last: {
+        seqno: 123456,
+        root_hash: anchorReads === 1 ? rootHash : conflictingRoot,
+      },
+    });
+  };
+  const provider = createTonCenterStonV1ReadProvider({ fetchImpl });
+  const first = await provider.getMasterchainAnchor();
+  assert.equal(first.rootHash, Buffer.alloc(32, 0x66).toString("hex"));
+  await assert.rejects(
+    provider.getMasterchainAnchor(),
+    /conflicting masterchain roots for the same seqno/,
+  );
+});
+
