@@ -36,7 +36,7 @@ fi
 pg_dump --format=custom --no-owner --no-privileges --file="$tmp_dump"
 test -s "$tmp_dump"
 pg_restore --list "$tmp_dump" >/dev/null
-( cd "$BACKUP_DIR" && sha256sum "$(basename -- "$tmp_dump")" > "$(basename -- "$tmp_sum")" )
+digest="$(sha256sum -- "$tmp_dump" | awk '{print $1}')"
 test -s "$tmp_sum"
 
 # Publish only fully written and inspected artifacts. A consumer should treat
