@@ -63,6 +63,7 @@ test("retention preserves unrelated files and incomplete or symlinked backup art
     await rm(`${f.dumps[0]}.sha256`);
     const target = join(f.backupDir, "external.sha256");
     await writeFile(target, "not a backup sidecar\n");
+    await rm(`${f.dumps[1]}.sha256`);
     await symlink(target, `${f.dumps[1]}.sha256`);
     const env = { ...f.env, BACKUP_KEEP_COUNT: "1", APPLY: "1" };
     const result = await execFileAsync("bash", [script.pathname], { env });
