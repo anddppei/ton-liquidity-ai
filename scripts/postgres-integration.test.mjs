@@ -311,6 +311,13 @@ test("HTTP server process restart restores PostgreSQL snapshots and remains pape
     }
     processRef.once("exit", (code, signal) => resolve({ code, signal }));
   });
+  const withTimeout = (promise, timeoutMs, message) => new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(message)), timeoutMs);
+    promise.then(
+      (value) => { clearTimeout(timer); resolve(value); },
+      (error) => { clearTimeout(timer); reject(error); },
+    );
+  });
   const start = async () => {
     const processRef = spawn(process.execPath, ["dist/server.js"], {
       env: {
@@ -325,7 +332,9 @@ test("HTTP server process restart restores PostgreSQL snapshots and remains pape
     processRef.stderr.on("data", (chunk) => { logs += chunk.toString(); });
     const deadline = Date.now() + 15_000;
     while (Date.now() < deadline) {
-      if (processRef.exitCode !== null) throw new Error(`HTTP server exited during startup: ${logs}`);
+      if (processRef.exitCode !== null || processRef.signalCode !== null) {
+        throw new Error(`HTTP server exited during startup (code=${processRef.exitCode}, signal=${processRef.signalCode}): ${logs}`);
+      }
       try {
         const response = await fetch(`http://127.0.0.1:${port}/ready`);
         if (response.status === 200) return processRef;
@@ -366,10 +375,11 @@ test("HTTP server process restart restores PostgreSQL snapshots and remains pape
     assert.deepEqual(beforeRestart.openPaperPositions.map((item) => item.id), [positionId]);
 
     child.kill("SIGTERM");
-    const firstExit = await Promise.race([
+    const firstExit = await withTimeout(
       waitForExit(child),
-      new Promise((_, reject) => setTimeout(() => reject(new Error("HTTP server did not stop gracefully")), 10_000)),
-    ]);
+      10_000,
+      "HTTP server did not stop gracefully",
+    );
     assert.deepEqual(firstExit, { code: 0, signal: null });
     child = await start();
 
@@ -385,10 +395,11 @@ test("HTTP server process restart restores PostgreSQL snapshots and remains pape
 
     // A committed PostgreSQL state must remain recoverable even when the API process cannot run shutdown hooks.
     child.kill("SIGKILL");
-    const crashExit = await Promise.race([
+    const crashExit = await withTimeout(
       waitForExit(child),
-      new Promise((_, reject) => setTimeout(() => reject(new Error("HTTP server did not terminate after SIGKILL")), 5_000)),
-    ]);
+      5_000,
+      "HTTP server did not terminate after SIGKILL",
+    );
     assert.deepEqual(crashExit, { code: null, signal: "SIGKILL" });
 
     child = await start();
@@ -402,7 +413,7 @@ test("HTTP server process restart restores PostgreSQL snapshots and remains pape
   } finally {
     if (child && child.exitCode === null && child.signalCode === null) {
       child.kill("SIGTERM");
-      await Promise.race([waitForExit(child), new Promise((resolve) => setTimeout(resolve, 3_000))]);
+      await withTimeout(waitForExit(child), 3_000, "HTTP server cleanup timed out").catch(() => undefined);
       if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
     }
     await admin.query("DELETE FROM pool_snapshot_heads WHERE pool_id = $1", [poolId]).catch(() => undefined);
