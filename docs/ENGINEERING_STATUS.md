@@ -333,3 +333,9 @@ CI #627 (run `52836488687`, commit `738b2e7825b9f52b5dd46fdc56d61a54494e8983`) p
 The test creates isolated source and destination databases, applies the generic persistence schema, writes representative snapshot history/head and open paper-position records, creates a PostgreSQL custom-format dump, inspects the archive, restores it into the separate destination database, and verifies the restored records and values. The test uses PostgreSQL 16 tooling against the ephemeral CI PostgreSQL service and removes its temporary databases and dump artifacts during cleanup.
 
 This validates the tested logical dump/restore path and representative row integrity. It is not a production backup service or disaster-recovery guarantee: encrypted off-host storage, credentials/key management, scheduling, retention, backup monitoring, restore-point objectives, point-in-time recovery, managed-database failover, and recurring production restore drills remain unimplemented. Production remains paper/research only; real transaction execution is disabled.
+
+### Guarded PostgreSQL backup script
+
+Added `scripts/postgres-backup.sh` for operator-triggered PostgreSQL custom-format backups. It requires explicit database/backup environment settings, uses restrictive file permissions, refuses symlink backup directories and artifact overwrites, writes to temporary files, verifies the archive with `pg_restore --list`, calculates a portable SHA-256 sidecar, and publishes the checksum as the completion marker. Consumers must ignore dump files without their checksum sidecar.
+
+Added `scripts/postgres-backup-script.test.mjs` to cover successful publication/checksum validation and fail-closed cleanup when `pg_dump` fails. CI runs this test alongside the existing PostgreSQL integration and restore tests. The script does not encrypt, upload, schedule, retain, or monitor backups; those controls remain external and must be configured before production use.
