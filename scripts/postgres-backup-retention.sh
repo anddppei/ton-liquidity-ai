@@ -69,6 +69,10 @@ for ((i = 0; i < remove_count; i++)); do
     printf 'Refusing changed or unsafe artifact; manual review required: %s\n' "$dump" >&2
     exit 1
   fi
+  if ! (cd -- "$BACKUP_DIR" && sha256sum --check --status "$(basename -- "$sum")"); then
+    printf 'Refusing backup whose checksum changed during retention: %s\n' "$dump" >&2
+    exit 1
+  fi
   if [[ "$APPLY" == "1" ]]; then
     rm -- "$dump" "$sum"
     printf 'Removed expired backup pair: %s\n' "$dump"
