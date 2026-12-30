@@ -9,6 +9,7 @@ import { summarizeSnapshotFreshness } from "./server/freshness.js";
 import { readJsonBody, RequestBodyError } from "./server/request-body.js";
 import { assessServerReadiness } from "./server/readiness.js";
 import { initializePersistence, type ClosablePgPoolLike } from "./server/persistence.js";
+import { listenWithCleanup } from "./server/lifecycle.js";
 
 const port = Number(process.env.PORT ?? 8787);
 if (!Number.isInteger(port) || port < 1 || port > 65_535) throw new Error("PORT must be an integer between 1 and 65535");
@@ -159,19 +160,13 @@ async function startServer(): Promise<void> {
   process.once("SIGINT", () => shutdown("SIGINT"));
   process.once("SIGTERM", () => shutdown("SIGTERM"));
 
-  server.once("error", () => {
-    // listen() errors are emitted asynchronously and are not caught by startServer().
-    // Do not leave a verified PostgreSQL pool alive when the HTTP listener cannot bind.
-    console.error("TON Liquidity AI API failed to bind its HTTP listener");
-    void persistence.close().catch(() => {
-      console.error("Persistence pool shutdown failed after HTTP listener error");
-    }).finally(() => {
-      process.exitCode = 1;
-    });
-  });
-  server.listen(port, () => {
+  try {
+    await listenWithCleanup(server, port, () => persistence.close());
     console.log(`TON Liquidity AI API listening on :${port} (paper mode; execution disabled; persistence=${persistence.status.kind})`);
-  });
+  } catch {
+    console.error("TON Liquidity AI API failed to bind its HTTP listener");
+    throw new Error("HTTP listener startup failed");
+  }
 }
 
 void startServer().catch((error: unknown) => {
