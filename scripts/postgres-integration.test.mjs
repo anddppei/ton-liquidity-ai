@@ -295,6 +295,7 @@ test("HTTP server process restart restores PostgreSQL snapshots and remains pape
   const admin = new Pool({ connectionString: databaseUrl, max: 4 });
   const schema = await readFile(new URL("../docs/postgres-persistence-schema.sql", import.meta.url), "utf8");
   const poolId = "ci-http-process-restart-pool";
+  const positionId = "ci-http-process-restart-position";
   const token = "ci-only-ingestion-token-with-32-plus-characters";
   const snapshot = {
     poolId, dex: "stonfi", poolCurve: "constant_product",
@@ -336,6 +337,13 @@ test("HTTP server process restart restores PostgreSQL snapshots and remains pape
     await admin.query(schema);
     await admin.query("DELETE FROM pool_snapshot_heads WHERE pool_id = $1", [poolId]);
     await admin.query("DELETE FROM pool_snapshot_history WHERE pool_id = $1", [poolId]);
+    await admin.query("DELETE FROM paper_positions WHERE id = $1", [positionId]);
+    const ledger = new PostgresPaperLedger(admin);
+    await ledger.save({
+      id: positionId, poolId, openedAt: "2026-12-29T11:00:00.000Z",
+      entryValueUsd: 100, currentValueUsd: 104, feesEarnedUsd: 3,
+      rewardsEarnedUsd: 1, estimatedExitCostUsd: 0.5, status: "open",
+    });
     const reservation = createNetServer();
     await new Promise((resolve, reject) => reservation.once("error", reject).listen(0, "127.0.0.1", resolve));
     const address = reservation.address();
@@ -353,6 +361,7 @@ test("HTTP server process restart restores PostgreSQL snapshots and remains pape
     const beforeRestart = await (await fetch(`http://127.0.0.1:${port}/api/dashboard`)).json();
     assert.equal(beforeRestart.poolsTracked, 1);
     assert.equal(beforeRestart.executionEnabled, false);
+    assert.deepEqual(beforeRestart.openPaperPositions.map((item) => item.id), [positionId]);
 
     child.kill("SIGTERM");
     const firstExit = await Promise.race([
@@ -369,6 +378,8 @@ test("HTTP server process restart restores PostgreSQL snapshots and remains pape
     assert.deepEqual(afterRestart.assessments.map((item) => item.poolId), [poolId]);
     assert.equal(afterRestart.executionEnabled, false);
     assert.equal(afterRestart.mode, "paper");
+    assert.deepEqual(afterRestart.openPaperPositions.map((item) => item.id), [positionId]);
+    assert.equal(afterRestart.openPaperPositions[0].currentValueUsd, 104);
   } finally {
     if (child && child.exitCode === null && child.signalCode === null) {
       child.kill("SIGTERM");
@@ -377,6 +388,7 @@ test("HTTP server process restart restores PostgreSQL snapshots and remains pape
     }
     await admin.query("DELETE FROM pool_snapshot_heads WHERE pool_id = $1", [poolId]).catch(() => undefined);
     await admin.query("DELETE FROM pool_snapshot_history WHERE pool_id = $1", [poolId]).catch(() => undefined);
+    await admin.query("DELETE FROM paper_positions WHERE id = $1", [positionId]).catch(() => undefined);
     await admin.end();
   }
 });
