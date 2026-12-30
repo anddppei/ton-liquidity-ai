@@ -17,6 +17,8 @@ jobs:
       - run: npm install
       - run: npm run typecheck
       - run: npm test
+      - name: Test PostgreSQL backup verifier
+        run: node --test scripts/postgres-backup-verify.test.mjs
       - run: npm run build
       - name: Build Telegram Mini App
         run: |
