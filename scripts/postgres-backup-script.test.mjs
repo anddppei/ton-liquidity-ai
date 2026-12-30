@@ -83,3 +83,30 @@ test("PostgreSQL backup script removes an unpublished dump when archive inspecti
     await rm(root, { recursive: true, force: true });
   }
 });
+test("PostgreSQL backup script refuses to overwrite a timestamp collision", async () => {
+  const root = await mkdtemp(join(tmpdir(), "ton-liquidity-backup-collision-"));
+  const bin = join(root, "bin");
+  const backupDir = join(root, "backups");
+  await mkdir(bin);
+  await mkdir(backupDir);
+  const date = join(bin, "date");
+  const pgDump = join(bin, "pg_dump");
+  const pgRestore = join(bin, "pg_restore");
+  const existingName = "ton-liquidity-test_db-20261231T000000Z.dump";
+  const existingPath = join(backupDir, existingName);
+  await writeFile(date, '#!/usr/bin/env bash\\nprintf "20261231T000000Z\\n"\\n');
+  await writeFile(pgDump, '#!/usr/bin/env bash\\nexit 99\\n');
+  await writeFile(pgRestore, '#!/usr/bin/env bash\\nexit 99\\n');
+  await writeFile(existingPath, "preserve this backup\\n");
+  await chmod(date, 0o755);
+  await chmod(pgDump, 0o755);
+  await chmod(pgRestore, 0o755);
+  try {
+    const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, PGHOST: "127.0.0.1", PGUSER: "test", PGDATABASE: "test_db", BACKUP_DIR: backupDir };
+    await assert.rejects(execFileAsync("bash", [script.pathname], { env }));
+    assert.equal(await readFile(existingPath, "utf8"), "preserve this backup\\n");
+    assert.deepEqual(await readdir(backupDir), [existingName]);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
