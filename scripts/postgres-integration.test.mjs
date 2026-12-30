@@ -306,7 +306,9 @@ test("HTTP server process restart restores PostgreSQL snapshots and remains pape
   let child;
   let port;
   const waitForExit = (processRef) => new Promise((resolve) => {
-    if (processRef.exitCode !== null || processRef.signalCode !== null) return resolve();
+    if (processRef.exitCode !== null || processRef.signalCode !== null) {
+      return resolve({ code: processRef.exitCode, signal: processRef.signalCode });
+    }
     processRef.once("exit", (code, signal) => resolve({ code, signal }));
   });
   const start = async () => {
@@ -380,6 +382,23 @@ test("HTTP server process restart restores PostgreSQL snapshots and remains pape
     assert.equal(afterRestart.mode, "paper");
     assert.deepEqual(afterRestart.openPaperPositions.map((item) => item.id), [positionId]);
     assert.equal(afterRestart.openPaperPositions[0].currentValueUsd, 104);
+
+    // A committed PostgreSQL state must remain recoverable even when the API process cannot run shutdown hooks.
+    child.kill("SIGKILL");
+    const crashExit = await Promise.race([
+      waitForExit(child),
+      new Promise((_, reject) => setTimeout(() => reject(new Error("HTTP server did not terminate after SIGKILL")), 5_000)),
+    ]);
+    assert.deepEqual(crashExit, { code: null, signal: "SIGKILL" });
+
+    child = await start();
+    const afterCrash = await (await fetch(`http://127.0.0.1:${port}/api/dashboard`)).json();
+    assert.equal(afterCrash.poolsTracked, 1, "snapshot must survive abrupt process termination");
+    assert.deepEqual(afterCrash.assessments.map((item) => item.poolId), [poolId]);
+    assert.equal(afterCrash.executionEnabled, false);
+    assert.equal(afterCrash.mode, "paper");
+    assert.deepEqual(afterCrash.openPaperPositions.map((item) => item.id), [positionId]);
+    assert.equal(afterCrash.openPaperPositions[0].currentValueUsd, 104);
   } finally {
     if (child && child.exitCode === null && child.signalCode === null) {
       child.kill("SIGTERM");
