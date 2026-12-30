@@ -353,4 +353,7 @@ Added `scripts/postgres-backup-retention.sh` with a conservative retention polic
 
 CI exposed a missing `readFile`/`symlink` import in the verifier's symlink-sidecar test; the import has been corrected. The earlier run's PostgreSQL integration job passed, while the verifier step failed on that test-only ReferenceError. A fresh run is required to confirm the correction and new retention suite.
 The first retention CI run exposed a test-fixture issue: the test attempted to create a symlink over an existing checksum file. The fixture now removes that sidecar before creating the symlink, so the test actually exercises the intended unsafe-artifact path. The verifier's seven tests passed in that run; the retention suite had three passes and one fixture failure. The corrected suite is awaiting a fresh CI result.
+Latest CI verification (`f8d0f84`) passed the full `verify` job: typecheck, 309 project tests, all 7 backup-verifier tests, all 4 backup-retention tests, main build, and Telegram Mini App build. The separate PostgreSQL integration job was still running when this status was recorded; its final backup publication and restore-drill result remains pending.
+
+Retention now validates canonical UTC timestamp filenames and rechecks SHA-256 immediately before deletion, in addition to dry-run-by-default behavior and explicit `APPLY=1` gating.
 
