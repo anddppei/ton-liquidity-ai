@@ -15,20 +15,13 @@ Use a dedicated database role with only the permissions required for backup/rest
 
 ## Create a custom-format logical backup
 
-Set `PGHOST`, `PGPORT`, `PGUSER`, and `PGDATABASE` in the protected operator environment and configure `.pgpass` securely. Then:
+Use the guarded repository script after installing compatible PostgreSQL client tools. Set `PGHOST`, `PGPORT`, `PGUSER`, `PGDATABASE`, and `BACKUP_DIR` in the protected operator environment and configure `.pgpass` securely:
 
 ```sh
-umask 077
-backup_dir="${BACKUP_DIR:?Set an approved backup directory}"
-mkdir -p "$backup_dir"
-stamp="$(date -u +%Y%m%dT%H%M%SZ)"
-dump="$backup_dir/ton-liquidity-${stamp}.dump"
-pg_dump --format=custom --no-owner --no-privileges --file="$dump"
-test -s "$dump"
-pg_restore --list "$dump" > "${dump}.toc.txt"
-sha256sum "$dump" > "${dump}.sha256"
-chmod 600 "$dump" "${dump}.toc.txt" "${dump}.sha256"
+bash scripts/postgres-backup.sh
 ```
+
+The script uses a restrictive umask, refuses a symlink backup directory and existing timestamped artifacts, writes to temporary files, verifies that the dump is non-empty and readable by `pg_restore --list`, calculates a portable SHA-256 sidecar, and publishes the dump before the checksum completion marker. Consumers should ignore any dump that has no matching `.dump.sha256` sidecar. The script does not encrypt, upload, schedule, or apply retention to backups; those remain hosting/operations responsibilities.
 
 Upload the dump, checksum, and table-of-contents record to approved off-host storage using the organization's authenticated transfer mechanism. Enable encryption at rest and in transit; if client-side encryption is required, use the approved KMS/key-management workflow. Never store encryption keys beside the backup. Verify the uploaded checksum and access policy. Apply an approved retention policy and test expiry controls.
 
