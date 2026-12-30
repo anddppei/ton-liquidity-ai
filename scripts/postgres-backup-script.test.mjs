@@ -61,3 +61,25 @@ test("PostgreSQL backup script fails closed when pg_dump fails", async () => {
     await rm(root, { recursive: true, force: true });
   }
 });
+
+
+test("PostgreSQL backup script removes an unpublished dump when archive inspection fails", async () => {
+  const root = await mkdtemp(join(tmpdir(), "ton-liquidity-backup-inspection-failure-"));
+  const bin = join(root, "bin");
+  const backupDir = join(root, "backups");
+  await mkdir(bin);
+  await mkdir(backupDir);
+  const pgDump = join(bin, "pg_dump");
+  const pgRestore = join(bin, "pg_restore");
+  await writeFile(pgDump, '#!/usr/bin/env bash\\nset -euo pipefail\\nwhile (($#)); do if [[ "$1" == "--file="* ]]; then out="${1#--file=}"; printf "archive\\n" > "$out"; exit 0; fi; shift; done\\nexit 2\\n');
+  await writeFile(pgRestore, '#!/usr/bin/env bash\\necho "invalid archive" >&2\\nexit 4\\n');
+  await chmod(pgDump, 0o755);
+  await chmod(pgRestore, 0o755);
+  try {
+    const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, PGHOST: "127.0.0.1", PGUSER: "test", PGDATABASE: "test_db", BACKUP_DIR: backupDir };
+    await assert.rejects(execFileAsync("bash", [script.pathname], { env }));
+    assert.deepEqual(await readdir(backupDir), []);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
