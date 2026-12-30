@@ -17,7 +17,7 @@ test("PostgreSQL backup script publishes a verified dump and portable checksum",
   await mkdir(backupDir);
   const pgDump = join(bin, "pg_dump");
   const pgRestore = join(bin, "pg_restore");
-  await writeFile(pgDump, '#!/usr/bin/env bash\nset -euo pipefail\nwhile (($#)); do if [[ "$1" == "--file="* ]]; then out="${1#--file=}"; printf "test postgres archive\\n" > "$out"; exit 0; fi; shift; done\necho "missing --file" >&2; exit 2\n');
+  await writeFile(pgDump, '#!/usr/bin/env bash\nset -euo pipefail\nwhile (($#)); do if [[ "$1" == "--file="* ]]; then out="${1#--file=}"; printf "test postgres archive\n" > "$out"; exit 0; fi; shift; done\necho "missing --file" >&2; exit 2\n');
   await writeFile(pgRestore, '#!/usr/bin/env bash\nset -euo pipefail\n[[ "$1" == "--list" && -s "$2" ]] || exit 3\necho "archive contents"\n');
   await chmod(pgDump, 0o755);
   await chmod(pgRestore, 0o755);
@@ -71,8 +71,8 @@ test("PostgreSQL backup script removes an unpublished dump when archive inspecti
   await mkdir(backupDir);
   const pgDump = join(bin, "pg_dump");
   const pgRestore = join(bin, "pg_restore");
-  await writeFile(pgDump, '#!/usr/bin/env bash\\nset -euo pipefail\\nwhile (($#)); do if [[ "$1" == "--file="* ]]; then out="${1#--file=}"; printf "archive\\n" > "$out"; exit 0; fi; shift; done\\nexit 2\\n');
-  await writeFile(pgRestore, '#!/usr/bin/env bash\\necho "invalid archive" >&2\\nexit 4\\n');
+  await writeFile(pgDump, '#!/usr/bin/env bash\nset -euo pipefail\nwhile (($#)); do if [[ "$1" == "--file="* ]]; then out="${1#--file=}"; printf "archive\n" > "$out"; exit 0; fi; shift; done\nexit 2\n');
+  await writeFile(pgRestore, '#!/usr/bin/env bash\necho "invalid archive" >&2\nexit 4\n');
   await chmod(pgDump, 0o755);
   await chmod(pgRestore, 0o755);
   try {
@@ -94,17 +94,17 @@ test("PostgreSQL backup script refuses to overwrite a timestamp collision", asyn
   const pgRestore = join(bin, "pg_restore");
   const existingName = "ton-liquidity-test_db-20261231T000000Z.dump";
   const existingPath = join(backupDir, existingName);
-  await writeFile(date, '#!/usr/bin/env bash\\nprintf "20261231T000000Z\\n"\\n');
-  await writeFile(pgDump, '#!/usr/bin/env bash\\nexit 99\\n');
-  await writeFile(pgRestore, '#!/usr/bin/env bash\\nexit 99\\n');
-  await writeFile(existingPath, "preserve this backup\\n");
+  await writeFile(date, '#!/usr/bin/env bash\nprintf "20261231T000000Z\n"\n');
+  await writeFile(pgDump, '#!/usr/bin/env bash\nexit 99\n');
+  await writeFile(pgRestore, '#!/usr/bin/env bash\nexit 99\n');
+  await writeFile(existingPath, "preserve this backup\n");
   await chmod(date, 0o755);
   await chmod(pgDump, 0o755);
   await chmod(pgRestore, 0o755);
   try {
     const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, PGHOST: "127.0.0.1", PGUSER: "test", PGDATABASE: "test_db", BACKUP_DIR: backupDir };
     await assert.rejects(execFileAsync("bash", [script.pathname], { env }));
-    assert.equal(await readFile(existingPath, "utf8"), "preserve this backup\\n");
+    assert.equal(await readFile(existingPath, "utf8"), "preserve this backup\n");
     assert.deepEqual(await readdir(backupDir), [existingName]);
   } finally {
     await rm(root, { recursive: true, force: true });
