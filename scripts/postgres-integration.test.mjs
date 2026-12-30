@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { spawn } from "node:child_process";
+import { createServer as createNetServer } from "node:net";
 import { PostgresStonV1StateRepository } from "../dist/adapters/stonfi-v1-state-postgres-repository.js";
 import { PostgresSnapshotAcceptanceStore } from "../dist/adapters/postgres-snapshot-store.js";
 import { PostgresPaperLedger } from "../dist/adapters/postgres-paper-ledger.js";
@@ -282,6 +284,99 @@ test("HTTP persistence bootstrap: PostgreSQL schema verification, durable stores
     await admin.query("DELETE FROM pool_snapshot_heads WHERE pool_id = $1", [poolId]).catch(() => undefined);
     await admin.query("DELETE FROM pool_snapshot_history WHERE pool_id = $1", [poolId]).catch(() => undefined);
     await admin.query("DELETE FROM paper_positions WHERE id = $1", [positionId]).catch(() => undefined);
+    await admin.end();
+  }
+});
+
+
+test("HTTP server process restart restores PostgreSQL snapshots and remains paper-only", {
+  skip: !databaseUrl || !Pool,
+}, async () => {
+  const admin = new Pool({ connectionString: databaseUrl, max: 4 });
+  const schema = await readFile(new URL("../docs/postgres-persistence-schema.sql", import.meta.url), "utf8");
+  const poolId = "ci-http-process-restart-pool";
+  const token = "ci-only-ingestion-token-with-32-plus-characters";
+  const snapshot = {
+    poolId, dex: "stonfi", poolCurve: "constant_product",
+    token0: "TON", token1: "USDT", tvlUsd: 2500, volume24hUsd: 1250,
+    feeRate: 0.002, observedAt: "2026-12-29T12:00:00.000Z",
+    source: "https://toncenter.com/api/v2",
+  };
+  let child;
+  let port;
+  const waitForExit = (processRef) => new Promise((resolve) => {
+    if (processRef.exitCode !== null || processRef.signalCode !== null) return resolve();
+    processRef.once("exit", (code, signal) => resolve({ code, signal }));
+  });
+  const start = async () => {
+    const processRef = spawn(process.execPath, ["dist/server.js"], {
+      env: {
+        ...process.env, NODE_ENV: "production", PORT: String(port),
+        DATABASE_URL: databaseUrl, INGEST_API_TOKEN: token, TRADING_MODE: "paper",
+        CORS_ORIGIN: "",
+      },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    let logs = "";
+    processRef.stdout.on("data", (chunk) => { logs += chunk.toString(); });
+    processRef.stderr.on("data", (chunk) => { logs += chunk.toString(); });
+    const deadline = Date.now() + 15_000;
+    while (Date.now() < deadline) {
+      if (processRef.exitCode !== null) throw new Error(`HTTP server exited during startup: ${logs}`);
+      try {
+        const response = await fetch(`http://127.0.0.1:${port}/ready`);
+        if (response.status === 200) return processRef;
+      } catch {}
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    processRef.kill("SIGKILL");
+    throw new Error(`HTTP server did not become ready: ${logs}`);
+  };
+  try {
+    await admin.query(schema);
+    await admin.query("DELETE FROM pool_snapshot_heads WHERE pool_id = $1", [poolId]);
+    await admin.query("DELETE FROM pool_snapshot_history WHERE pool_id = $1", [poolId]);
+    const reservation = createNetServer();
+    await new Promise((resolve, reject) => reservation.once("error", reject).listen(0, "127.0.0.1", resolve));
+    const address = reservation.address();
+    assert.ok(address && typeof address !== "string");
+    port = address.port;
+    await new Promise((resolve, reject) => reservation.close((error) => error ? reject(error) : resolve()));
+
+    child = await start();
+    const ingest = await fetch(`http://127.0.0.1:${port}/api/pools/snapshot`, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+      body: JSON.stringify(snapshot),
+    });
+    assert.equal(ingest.status, 202, await ingest.text());
+    const beforeRestart = await (await fetch(`http://127.0.0.1:${port}/api/dashboard`)).json();
+    assert.equal(beforeRestart.poolsTracked, 1);
+    assert.equal(beforeRestart.executionEnabled, false);
+
+    child.kill("SIGTERM");
+    const firstExit = await Promise.race([
+      waitForExit(child),
+      new Promise((_, reject) => setTimeout(() => reject(new Error("HTTP server did not stop gracefully")), 10_000)),
+    ]);
+    assert.deepEqual(firstExit, { code: 0, signal: null });
+    child = await start();
+
+    const ready = await fetch(`http://127.0.0.1:${port}/ready`);
+    assert.equal(ready.status, 200);
+    const afterRestart = await (await fetch(`http://127.0.0.1:${port}/api/dashboard`)).json();
+    assert.equal(afterRestart.poolsTracked, 1);
+    assert.deepEqual(afterRestart.assessments.map((item) => item.poolId), [poolId]);
+    assert.equal(afterRestart.executionEnabled, false);
+    assert.equal(afterRestart.mode, "paper");
+  } finally {
+    if (child && child.exitCode === null && child.signalCode === null) {
+      child.kill("SIGTERM");
+      await Promise.race([waitForExit(child), new Promise((resolve) => setTimeout(resolve, 3_000))]);
+      if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+    }
+    await admin.query("DELETE FROM pool_snapshot_heads WHERE pool_id = $1", [poolId]).catch(() => undefined);
+    await admin.query("DELETE FROM pool_snapshot_history WHERE pool_id = $1", [poolId]).catch(() => undefined);
     await admin.end();
   }
 });
