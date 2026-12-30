@@ -272,6 +272,10 @@ export function createTonCenterStonV1ReadProvider(
         seqno: last.seqno as number,
         rootHash: canonicalHash(last.root_hash, "masterchain root_hash"),
       };
+      const existing = anchors.get(anchor.seqno);
+      if (existing && existing.rootHash !== anchor.rootHash) {
+        throw new Error("TON Center returned conflicting masterchain roots for the same seqno");
+      }
       anchors.delete(anchor.seqno);
       anchors.set(anchor.seqno, anchor);
       while (anchors.size > 16) {
