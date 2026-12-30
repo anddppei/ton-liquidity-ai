@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, rm, writeFile, utimes } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, rm, symlink, writeFile, utimes } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, basename } from "node:path";
 import { promisify } from "node:util";
@@ -81,7 +81,7 @@ test("backup verifier rejects a symlink checksum sidecar", async () => {
     const realSidecar = join(f.backupDir, "real.sha256");
     await writeFile(realSidecar, await readFile(f.sum));
     await rm(f.sum);
-    await (await import("node:fs/promises")).symlink(realSidecar, f.sum);
+    await symlink(realSidecar, f.sum);
     await assert.rejects(execFileAsync("bash", [script.pathname], { env: f.env }), /missing its checksum sidecar/);
   } finally {
     await rm(f.root, { recursive: true, force: true });
