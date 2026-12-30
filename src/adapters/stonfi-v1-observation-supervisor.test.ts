@@ -112,6 +112,29 @@ test("stop prevents rescheduling and waits for the in-flight cycle", async () =>
   assert.equal(observations, 1);
 });
 
+test("stop drains a manually started cycle even when the supervisor was never started", async () => {
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  let observations = 0;
+  const supervisor = new StonV1ObservationSupervisor({
+    intervalMs: 1000,
+    now: () => 100,
+    runObservation: async () => { observations += 1; await gate; return accepted; },
+    readHealth: async () => health(),
+  });
+  const cycle = supervisor.runCycle();
+  await Promise.resolve();
+  const stopped = supervisor.stop();
+  assert.equal(supervisor.diagnostics.status, "stopping");
+  await assert.rejects(supervisor.runCycle(), /supervisor is stopping/);
+  release();
+  const result = await cycle;
+  await stopped;
+  assert.equal(result.status, "healthy");
+  assert.equal(supervisor.diagnostics.status, "stopped");
+  assert.equal(observations, 1);
+});
+
 test("validates fixed-delay cadence", () => {
   assert.throws(() => new StonV1ObservationSupervisor({
     intervalMs: 0, runObservation: async () => accepted, readHealth: async () => health(),
