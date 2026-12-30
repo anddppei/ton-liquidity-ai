@@ -65,9 +65,11 @@ test("retention preserves unrelated files and incomplete or symlinked backup art
     await writeFile(target, "not a backup sidecar\n");
     await rm(`${f.dumps[1]}.sha256`);
     await symlink(target, `${f.dumps[1]}.sha256`);
+    await writeFile(f.dumps[2], "tampered archive\\n");
     const env = { ...f.env, BACKUP_KEEP_COUNT: "1", APPLY: "1" };
     const result = await execFileAsync("bash", [script.pathname], { env });
     assert.match(result.stderr, /Skipping backup without a regular checksum sidecar/);
+    assert.match(result.stderr, /Skipping backup with an invalid checksum/);
     assert.equal(await readFile(join(f.backupDir, 'keep-me.txt'), 'utf8'), 'unrelated');
     assert.equal(await readFile(f.dumps[0], 'utf8'), 'archive 20261228T000000Z\n');
     assert.equal(await readFile(f.dumps[1], 'utf8'), 'archive 20261229T000000Z\n');
