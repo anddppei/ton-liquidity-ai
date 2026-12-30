@@ -64,3 +64,36 @@ test("backup verifier rejects checksum tampering", async () => {
     await rm(f.root, { recursive: true, force: true });
   }
 });
+test("backup verifier rejects a future-dated backup", async () => {
+  const f = await fixture();
+  try {
+    const future = new Date(Date.now() + 7200 * 1000);
+    await utimes(f.dump, future, future);
+    await assert.rejects(execFileAsync("bash", [script.pathname], { env: f.env }), /modification time is in the future/);
+  } finally {
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
+test("backup verifier rejects a symlink checksum sidecar", async () => {
+  const f = await fixture();
+  try {
+    const realSidecar = join(f.backupDir, "real.sha256");
+    await writeFile(realSidecar, await readFile(f.sum));
+    await rm(f.sum);
+    await (await import("node:fs/promises")).symlink(realSidecar, f.sum);
+    await assert.rejects(execFileAsync("bash", [script.pathname], { env: f.env }), /missing its checksum sidecar/);
+  } finally {
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
+test("backup verifier rejects an unsafe age threshold", async () => {
+  const f = await fixture();
+  try {
+    const env = { ...f.env, MAX_BACKUP_AGE_SECONDS: "999999999999999999999999" };
+    await assert.rejects(execFileAsync("bash", [script.pathname], { env }), /MAX_BACKUP_AGE_SECONDS must be a positive integer/);
+  } finally {
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
