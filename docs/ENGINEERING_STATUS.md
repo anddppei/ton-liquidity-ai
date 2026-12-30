@@ -325,3 +325,11 @@ This test exercises an actual OS process boundary rather than merely constructin
 CI #623 (run `52764539859`, commit `2b86331fc408b35ebac80de459c81a3967ff3007`) passed both `verify` and `postgres-integration`. The real PostgreSQL 16 integration test now exercises both graceful SIGTERM and abrupt SIGKILL of the compiled production HTTP server. After each restart, it verifies that the committed pool snapshot and open paper position are restored from PostgreSQL, `/ready` is healthy, and the dashboard remains in `paper` mode with `executionEnabled === false`.
 
 This demonstrates process-crash recovery for committed database state in an ephemeral CI PostgreSQL instance. It does not test PostgreSQL server/host failure, backup restoration, point-in-time recovery, managed-database failover, or TGCloud deployment. Production backup/restore drills and operational recovery procedures remain outstanding. Real transaction execution remains disabled.
+
+### PostgreSQL custom backup and restore verification
+
+CI #627 (run `52836488687`, commit `738b2e7825b9f52b5dd46fdc56d61a54494e8983`) passed both `verify` and `postgres-integration`. The PostgreSQL integration job executed `scripts/postgres-backup-restore.test.mjs` successfully.
+
+The test creates isolated source and destination databases, applies the generic persistence schema, writes representative snapshot history/head and open paper-position records, creates a PostgreSQL custom-format dump, inspects the archive, restores it into the separate destination database, and verifies the restored records and values. The test uses PostgreSQL 16 tooling against the ephemeral CI PostgreSQL service and removes its temporary databases and dump artifacts during cleanup.
+
+This validates the tested logical dump/restore path and representative row integrity. It is not a production backup service or disaster-recovery guarantee: encrypted off-host storage, credentials/key management, scheduling, retention, backup monitoring, restore-point objectives, point-in-time recovery, managed-database failover, and recurring production restore drills remain unimplemented. Production remains paper/research only; real transaction execution is disabled.
