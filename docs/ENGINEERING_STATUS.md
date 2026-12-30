@@ -356,4 +356,8 @@ The first retention CI run exposed a test-fixture issue: the test attempted to c
 Latest CI verification (`f8d0f84`) passed the full `verify` job: typecheck, 309 project tests, all 7 backup-verifier tests, all 4 backup-retention tests, main build, and Telegram Mini App build. The separate PostgreSQL integration job was still running when this status was recorded; its final backup publication and restore-drill result remains pending.
 
 Retention now validates canonical UTC timestamp filenames and rechecks SHA-256 immediately before deletion, in addition to dry-run-by-default behavior and explicit `APPLY=1` gating.
+### Observation supervisor shutdown race hardening
+Fixed a lifecycle edge case in `StonV1ObservationSupervisor`: a manually triggered observation cycle can run while the periodic supervisor is in the `stopped` state. Previously, calling `stop()` in that situation returned immediately instead of draining the active operation. `stop()` now enters `stopping` and waits for that in-flight cycle even if `start()` was never called; `runCycle()` rejects new work while stopping. Added a regression test covering the manual-cycle shutdown path and rejection of a new cycle during shutdown.
+
+This remains process-local orchestration. It does not cancel a provider request that never resolves, impose a network timeout, or coordinate multiple service replicas. A hung underlying operation can therefore still delay graceful shutdown; provider-level deadlines and distributed ownership remain separate operational work.
 
