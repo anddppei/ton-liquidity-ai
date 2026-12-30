@@ -28,7 +28,7 @@ export async function listenWithCleanup(
     } catch (error) {
       server.off("listening", onListening);
       server.off("error", onError);
-      void closePersistence().finally(() => reject(error));
+      void closePersistence().then(() => reject(error), () => reject(error));
     }
   });
 }
