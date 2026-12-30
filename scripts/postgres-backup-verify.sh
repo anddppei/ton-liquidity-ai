@@ -5,8 +5,8 @@ set -Eeuo pipefail
 : "${PGDATABASE:?PGDATABASE is required}"
 : "${BACKUP_DIR:?BACKUP_DIR must point to an approved backup directory}"
 MAX_BACKUP_AGE_SECONDS="${MAX_BACKUP_AGE_SECONDS:-86400}"
-if [[ ! "$MAX_BACKUP_AGE_SECONDS" =~ ^[1-9][0-9]*$ ]]; then
-  echo "MAX_BACKUP_AGE_SECONDS must be a positive integer" >&2
+if [[ ! "$MAX_BACKUP_AGE_SECONDS" =~ ^[1-9][0-9]{0,9}$ ]] || (( MAX_BACKUP_AGE_SECONDS > 2147483647 )); then
+  echo "MAX_BACKUP_AGE_SECONDS must be a positive integer no greater than 2147483647" >&2
   exit 2
 fi
 command -v sha256sum >/dev/null 2>&1 || { echo "sha256sum is required" >&2; exit 127; }
