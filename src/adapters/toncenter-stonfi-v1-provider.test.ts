@@ -410,3 +410,20 @@ test("TON Center provider rejects conflicting roots for a previously seen master
   );
 });
 
+test("TON Center provider aborts a stalled request at the configured deadline", async () => {
+  let aborted = false;
+  const fetchImpl: typeof fetch = async (_input, init) => new Promise<Response>((_resolve, reject) => {
+    const signal = init?.signal;
+    if (!signal) throw new Error("request signal missing");
+    const onAbort = () => {
+      aborted = true;
+      reject(new DOMException("Aborted", "AbortError"));
+    };
+    if (signal.aborted) onAbort();
+    else signal.addEventListener("abort", onAbort, { once: true });
+  });
+  const provider = createTonCenterStonV1ReadProvider({ timeoutMs: 100, fetchImpl });
+  await assert.rejects(provider.getMasterchainAnchor(), /timed out after 100ms/);
+  assert.equal(aborted, true);
+});
+
