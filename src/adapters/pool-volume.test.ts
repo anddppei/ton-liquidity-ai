@@ -70,7 +70,7 @@ test("bounds observation count and validates canonical source identifiers", () =
   assert.throws(() => assessPoolVolumeConsensus([...observations, ...observations, ...observations, ...observations], policy), /Too many volume observations/);
   assert.throws(() => assessPoolVolumeConsensus(observations, { ...policy, trustedSourceIds: ["a", "a", "b", "c"] }), /unique canonical identifiers/);
   assert.throws(() => assessPoolVolumeConsensus(observations.map((item, index) => index === 0 ? { ...item, sourceId: " a" } : item), policy), /empty or not trusted/);
-  assert.throws(() => assessPoolVolumeConsensus(observations.map((item, index) => index === 0 ? { ...item, providerGroup: "group-a\\n" } : item), policy), /empty or not trusted/);
+  assert.throws(() => assessPoolVolumeConsensus(observations.map((item, index) => index === 0 ? { ...item, providerGroup: "group-a\n" } : item), policy), /empty or not trusted/);
   assert.throws(() => assessPoolVolumeConsensus(observations, { ...policy, maxObservations: 2 }), /policy is invalid/);
 });
 
