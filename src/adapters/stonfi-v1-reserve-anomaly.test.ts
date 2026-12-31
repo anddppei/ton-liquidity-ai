@@ -59,3 +59,38 @@ test("rejects invalid thresholds and non-monotonic/unverified snapshots", () => 
   current.token0WalletAudit.balanceRaw = "99999";
   assert.throws(() => diagnoseStonV1ReserveChange({ previous, current, maxReserveChangeBps: 500 }));
 });
+
+
+test("uses exact integer comparisons when the displayed bps value is rounded down", () => {
+  const result = diagnoseStonV1ReserveChange({
+    previous: state(100, "2026-12-27T13:00:00.000Z", "3", "3"),
+    current: state(101, "2026-12-27T13:00:05.000Z", "2", "3"),
+    maxReserveChangeBps: 3333,
+  });
+  assert.equal(result.status, "threshold_exceeded");
+  assert.equal(result.reserve0ChangeBps, 3333);
+});
+
+test("handles maximum 256-bit reserves without floating-point threshold errors", () => {
+  const max = ((1n << 256n) - 1n).toString();
+  const almostMax = (BigInt(max) - 1n).toString();
+  const result = diagnoseStonV1ReserveChange({
+    previous: state(100, "2026-12-27T13:00:00.000Z", max, max),
+    current: state(101, "2026-12-27T13:00:05.000Z", almostMax, max),
+    maxReserveChangeBps: 1,
+  });
+  assert.equal(result.status, "within_threshold");
+  assert.equal(result.reserve0DeltaRaw, "-1");
+  assert.equal(result.reserve0ChangeBps, 0);
+});
+
+test("reports one-sided reserve shocks without misclassifying the other reserve", () => {
+  const result = diagnoseStonV1ReserveChange({
+    previous: state(100, "2026-12-27T13:00:00.000Z", "100000", "200000"),
+    current: state(101, "2026-12-27T13:00:05.000Z", "100000", "180000"),
+    maxReserveChangeBps: 500,
+  });
+  assert.equal(result.status, "threshold_exceeded");
+  assert.equal(result.reserve0ChangeBps, 0);
+  assert.equal(result.reserve1ChangeBps, 1000);
+});
