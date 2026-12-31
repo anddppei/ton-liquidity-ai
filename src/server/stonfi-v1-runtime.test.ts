@@ -54,8 +54,10 @@ test("STON.fi runtime holds and releases a session advisory lock exactly once", 
       query: async <Row extends Record<string, unknown> = Record<string, unknown>>(sql: string, values?: unknown[]) => {
         calls.push(values === undefined ? { sql } : { sql, values });
         const rows = sql.includes("pg_try_advisory_lock")
-          ? [{ acquired: true }]
-          : [{ released: true }];
+          ? [{ acquired: true, backend_pid: 123 }]
+          : sql.includes("pg_backend_pid")
+            ? [{ backend_pid: 123 }]
+            : [{ released: true }];
         return { rows: rows as unknown as Row[], rowCount: 1 };
       },
       release: () => { releases += 1; },
@@ -63,12 +65,14 @@ test("STON.fi runtime holds and releases a session advisory lock exactly once", 
   };
   const lock = await acquireStonV1RuntimeLock(pool, "pool-address");
   assert.equal(releases, 0, "the dedicated client must remain checked out while the lock is held");
+  await lock.assertHeld();
   await Promise.all([lock.release(), lock.release()]);
-  assert.equal(calls.length, 2);
+  assert.equal(calls.length, 3);
   assert.match(calls[0]!.sql, /pg_try_advisory_lock/);
-  assert.match(calls[1]!.sql, /pg_advisory_unlock/);
+  assert.match(calls[1]!.sql, /pg_backend_pid/);
+  assert.match(calls[2]!.sql, /pg_advisory_unlock/);
   assert.deepEqual(calls[0]!.values, ["pool-address"]);
-  assert.deepEqual(calls[1]!.values, ["pool-address"]);
+  assert.deepEqual(calls[2]!.values, ["pool-address"]);
   assert.equal(releases, 1);
 });
 
@@ -77,7 +81,7 @@ test("STON.fi runtime refuses a second observer without retaining its database c
   const pool: StonV1SqlPool = {
     connect: async () => ({
       query: async <Row extends Record<string, unknown> = Record<string, unknown>>() => ({
-        rows: [{ acquired: false }] as unknown as Row[],
+        rows: [{ acquired: false, backend_pid: 456 }] as unknown as Row[],
         rowCount: 1,
       }),
       release: () => { releases += 1; },
@@ -104,5 +108,27 @@ test("STON.fi runtime fails closed and releases the client when advisory locking
       && error.message === "STON.fi V1 PostgreSQL observer lock could not be acquired"
       && !error.message.includes("secret"),
   );
+  assert.equal(releases, 1);
+});
+
+test("STON.fi runtime detects loss or replacement of its advisory-lock session", async () => {
+  let checks = 0;
+  let releases = 0;
+  const pool: StonV1SqlPool = {
+    connect: async () => ({
+      query: async <Row extends Record<string, unknown> = Record<string, unknown>>(sql: string) => {
+        if (sql.includes("pg_try_advisory_lock")) {
+          return { rows: [{ acquired: true, backend_pid: 123 }] as unknown as Row[], rowCount: 1 };
+        }
+        checks += 1;
+        return { rows: [{ backend_pid: 999 }] as unknown as Row[], rowCount: 1 };
+      },
+      release: () => { releases += 1; },
+    }),
+  };
+  const lock = await acquireStonV1RuntimeLock(pool, "pool-address");
+  await assert.rejects(lock.assertHeld(), /database lock is no longer available/);
+  assert.equal(checks, 1);
+  await assert.rejects(lock.release(), /lock release failed/);
   assert.equal(releases, 1);
 });
