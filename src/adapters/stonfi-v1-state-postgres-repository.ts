@@ -261,7 +261,7 @@ export class PostgresStonV1StateRepository implements StonV1StateRepository {
           return "existing" as const;
         }
         await client.query(
-          "INSERT INTO stonfi_v1_reserve_diagnostics (pool_address, event_id, previous_seqno, current_seqno, observed_at, status, diagnostic) VALUES ($1, $2, $3, $4, clock_timestamp(), $5, $6::jsonb)",
+          "INSERT INTO stonfi_v1_reserve_diagnostics (pool_address, event_id, previous_seqno, current_seqno, recorded_at, status, diagnostic) VALUES ($1, $2, $3, $4, clock_timestamp(), $5, $6::jsonb)",
           [this.poolAddress, stable.eventId, stable.previousSeqno, stable.currentSeqno, stable.status, JSON.stringify(stable)],
         );
         await client.query("COMMIT");
