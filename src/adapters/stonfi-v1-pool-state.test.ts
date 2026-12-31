@@ -143,6 +143,28 @@ test("verifies both pool token wallets against expected masters and pool ownersh
   assert.equal(result.token1BalanceReconciliation.expectedWalletBalanceRaw, "2000009");
 });
 
+test("accepts equivalent hex and base64 roots for verified token-wallet reads", async () => {
+  const rootHashBase64 = Buffer.from(anchor.rootHash, "hex").toString("base64");
+  const provider = makeProvider({
+    getLpWalletData: async (walletAddress, seqno) => ({
+      anchor: { seqno, rootHash: rootHashBase64 },
+      value: {
+        walletAddress,
+        ownerAddress: "pool-address",
+        jettonMasterAddress: walletAddress === value.token0WalletAddress ? "master-0" : "master-1",
+        balanceRaw: walletAddress === value.token0WalletAddress ? "1000000" : "2000009",
+      },
+    }),
+  });
+  const result = await readVerifiedStonV1PoolState({
+    provider,
+    poolAddress: "pool-address",
+    expectedToken0Master: "master-0",
+    expectedToken1Master: "master-1",
+  });
+  assert.equal(result.masterchainAnchor.rootHash, anchor.rootHash);
+});
+
 test("blocks token wallet master mismatch, wrong owner, and mismatched read anchor", async () => {
   const wrongMaster = makeProvider({
     getLpWalletData: async (walletAddress, seqno) => ({
