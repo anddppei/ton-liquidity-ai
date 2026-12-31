@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readStonV1RuntimeConfig } from "./stonfi-v1-runtime.js";
+import { acquireStonV1RuntimeLock, readStonV1RuntimeConfig } from "./stonfi-v1-runtime.js";\nimport type { StonV1SqlPool } from "../adapters/stonfi-v1-state-postgres-repository.js";
 
 test("STON.fi observation runtime is disabled by default", () => {
   assert.equal(readStonV1RuntimeConfig({}), null);
@@ -43,4 +43,65 @@ test("STON.fi observation runtime rejects partial and malformed configuration", 
     STONFI_V1_TOKEN0_MASTER: "a", STONFI_V1_TOKEN1_MASTER: "b",
     STONFI_V1_RESERVE_CHANGE_THRESHOLD_BPS: "",
   }), /must not be empty/);
+});
+
+test("STON.fi runtime holds and releases a session advisory lock exactly once", async () => {
+  const calls: Array<{ sql: string; values?: unknown[] }> = [];
+  let releases = 0;
+  const pool: StonV1SqlPool = {
+    connect: async () => ({
+      query: async <Row extends Record<string, unknown> = Record<string, unknown>>(sql: string, values?: unknown[]) => {
+        calls.push({ sql, values });
+        const rows = sql.includes("pg_try_advisory_lock")
+          ? [{ acquired: true }]
+          : [{ released: true }];
+        return { rows: rows as unknown as Row[], rowCount: 1 };
+      },
+      release: () => { releases += 1; },
+    }),
+  };
+  const lock = await acquireStonV1RuntimeLock(pool, "pool-address");
+  assert.equal(releases, 0, "the dedicated client must remain checked out while the lock is held");
+  await Promise.all([lock.release(), lock.release()]);
+  assert.equal(calls.length, 2);
+  assert.match(calls[0]!.sql, /pg_try_advisory_lock/);
+  assert.match(calls[1]!.sql, /pg_advisory_unlock/);
+  assert.deepEqual(calls[0]!.values, ["pool-address"]);
+  assert.deepEqual(calls[1]!.values, ["pool-address"]);
+  assert.equal(releases, 1);
+});
+
+test("STON.fi runtime refuses a second observer without retaining its database client", async () => {
+  let releases = 0;
+  const pool: StonV1SqlPool = {
+    connect: async () => ({
+      query: async <Row extends Record<string, unknown> = Record<string, unknown>>() => ({
+        rows: [{ acquired: false }] as unknown as Row[],
+        rowCount: 1,
+      }),
+      release: () => { releases += 1; },
+    }),
+  };
+  await assert.rejects(
+    acquireStonV1RuntimeLock(pool, "pool-address"),
+    /already active for this pool/,
+  );
+  assert.equal(releases, 1);
+});
+
+test("STON.fi runtime fails closed and releases the client when advisory locking fails", async () => {
+  let releases = 0;
+  const pool: StonV1SqlPool = {
+    connect: async () => ({
+      query: async () => { throw new Error("postgres://user:secret@db/private"); },
+      release: () => { releases += 1; },
+    }),
+  };
+  await assert.rejects(
+    acquireStonV1RuntimeLock(pool, "pool-address"),
+    (error: unknown) => error instanceof Error
+      && error.message === "STON.fi V1 PostgreSQL observer lock could not be acquired"
+      && !error.message.includes("secret"),
+  );
+  assert.equal(releases, 1);
 });
