@@ -30,7 +30,7 @@ function makeProvider(overrides: Partial<StonV1PoolStateProvider> = {}): StonV1P
         walletAddress,
         ownerAddress: "pool",
         jettonMasterAddress: walletAddress === "wallet-0" ? "master-0" : "master-1",
-        balanceRaw: walletAddress === "wallet-0" ? "1000000" : "200009",
+        balanceRaw: walletAddress === "wallet-0" ? "1000000" : "2000009",
       },
     }),
     getLpWalletAddress: async () => { throw new Error("unused"); },
