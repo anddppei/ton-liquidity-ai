@@ -280,3 +280,33 @@ test("lists reserve diagnostics newest-first with a bounded validated limit", as
   await assert.rejects(repository.listReserveDiagnostics(1001), /limit must be an integer/);
   await repository.close();
 });
+
+test("reconciles missing reserve diagnostics from retained history idempotently", async () => {
+  const pool = new MemoryPgPool();
+  const repository = new PostgresStonV1StateRepository(pool, { poolAddress: "pool-address", historyLimit: 3 });
+  await repository.append(state(100, 0, "a"));
+  await repository.append(state(101, 1, "b"));
+  await repository.append(state(102, 2, "c"));
+  assert.deepEqual(await repository.reconcileReserveDiagnostics(10_000), {
+    transitionsChecked: 2, inserted: 2, existing: 0,
+  });
+  assert.deepEqual(await repository.reconcileReserveDiagnostics(10_000), {
+    transitionsChecked: 2, inserted: 0, existing: 2,
+  });
+  assert.deepEqual((await repository.listReserveDiagnostics()).map((item) => item.eventId), [
+    "pool-address:101:102", "pool-address:100:101",
+  ]);
+  await assert.rejects(repository.reconcileReserveDiagnostics(0), /thresholdBps must be an integer/);
+  await repository.close();
+});
+
+test("reconciliation reports no transitions for a single retained observation", async () => {
+  const pool = new MemoryPgPool();
+  const repository = new PostgresStonV1StateRepository(pool, { poolAddress: "pool-address" });
+  await repository.append(state(100, 0, "a"));
+  assert.deepEqual(await repository.reconcileReserveDiagnostics(100), {
+    transitionsChecked: 0, inserted: 0, existing: 0,
+  });
+  assert.deepEqual(await repository.listReserveDiagnostics(), []);
+  await repository.close();
+});
