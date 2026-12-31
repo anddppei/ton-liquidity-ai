@@ -192,6 +192,7 @@ export async function initializeStonV1ObservationRuntime(input: {
         ...(config.reserveChangeThresholdBps !== undefined
           ? { reserveChangeThresholdBps: config.reserveChangeThresholdBps }
           : {}),
+        beforeCommit: () => runtimeLock.assertHeld(),
         });
       },
       readHealth: (nowMs) => assessStonV1ObservationHealth({
