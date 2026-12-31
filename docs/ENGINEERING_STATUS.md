@@ -477,3 +477,11 @@ The event identity is a deduplication key only, not a TON finality proof or a gl
 Invalid thresholds fail before provider reads or persistence. Diagnostic results remain part of the one-cycle return value only: they are not yet durably stored or delivered as notifications, and `tradingAction` remains `none`. This integration does not turn reserve changes into data-integrity failures or trading signals.
 
 Advisory isolation: reserve-diagnostic calculation is deliberately best-effort after the repository append succeeds. If the optional diagnostic cannot be computed, the observation remains accepted and `reserveDiagnostic` is `null`; analysis failure cannot be misreported as a failed or rolled-back persistence operation. Invalid threshold configuration is still rejected before any provider or repository work.
+
+### Durable STON.fi V1 reserve diagnostics
+
+Added optional `recordReserveDiagnostic()` to the state repository contract and implemented it in `PostgresStonV1StateRepository`. The new `stonfi_v1_reserve_diagnostics` table stores immutable advisory diagnostics independently of bounded observation-history pruning. The repository validates pool/event identity, seqno ordering, threshold, elapsed time, integer display values, canonical signed raw deltas, and `tradingAction: none` before opening a database transaction.
+
+Diagnostic persistence is idempotent: an exact event replay returns `existing`; a reused event ID with a different payload is rejected. PostgreSQL uses the same per-pool transaction advisory lock and a unique `(pool_address, previous_seqno, current_seqno)` constraint as a second line of defense. The observation loop reports `reserveDiagnosticPersistence` separately (`persisted`, `failed`, `not_supported`, or `not_requested`) and never turns a diagnostic-storage failure into a failed state append.
+
+Important recovery boundary: observation append and diagnostic insert are separate transactions. A process crash between them can leave a committed observation without its diagnostic. Replaying the retained state window can backfill the missing event idempotently; there is not yet a background reconciliation worker. Apply the updated `docs/postgres-stonfi-v1-state-schema.sql` migration before expecting PostgreSQL diagnostic persistence to succeed. Older/custom repositories remain compatible but report `not_supported`.
