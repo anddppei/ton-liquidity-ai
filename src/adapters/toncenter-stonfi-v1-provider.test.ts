@@ -322,8 +322,8 @@ test("TON Center provider rejects invalid UTF-8 and invalid response-size config
   const provider = createTonCenterStonV1ReadProvider({ fetchImpl });
   await assert.rejects(provider.getMasterchainAnchor(), /invalid UTF-8 JSON/);
   assert.throws(() => createTonCenterStonV1ReadProvider({ maxResponseBytes: 512 }), /maxResponseBytes/);
-  assert.throws(() => createTonCenterStonV1ReadProvider({ apiKey: "bad\\nkey" }), /control characters/);
-  assert.throws(() => createTonCenterStonV1ReadProvider({ apiKey: "bad\\u007fkey" }), /control characters/);
+  assert.throws(() => createTonCenterStonV1ReadProvider({ apiKey: "bad\nkey" }), /control characters/);
+  assert.throws(() => createTonCenterStonV1ReadProvider({ apiKey: "bad\u007fkey" }), /control characters/);
 });
 
 
