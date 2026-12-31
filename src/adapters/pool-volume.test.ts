@@ -119,6 +119,14 @@ test("rejects control characters in forged consensus source identifiers", () => 
 });
 
 
+test("rejects control characters in fee APR pool identity", () => {
+  const volume = assessPoolVolumeConsensus(observations, policy);
+  assert.throws(() => estimateFeeAprFromVolume({
+    poolId: "pool-1\\n", volume, tvlUsd: 1_000_000, lpFeeRate: 0.002,
+    valuationObservedAt: "2026-12-27T12:59:00Z", maxTimestampSkewMs: 60_000,
+  }), /input identity or volume consensus is invalid/);
+});
+
 test("rejects malformed pool and provider identity fields before consensus", () => {
   assert.throws(() => assessPoolVolumeConsensus(observations, {
     ...policy, expectedPoolId: "pool-1\n",
