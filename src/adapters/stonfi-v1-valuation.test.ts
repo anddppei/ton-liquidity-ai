@@ -64,6 +64,29 @@ test("rejects token-order/master mismatches and unaligned observations", () => {
   }), /not sufficiently time-aligned/);
 });
 
+test("rejects forged price consensus with duplicate sources, invalid price or reversed time window", () => {
+  const base = {
+    pool,
+    token0Metadata: metadata("master-0", 9),
+    token1Metadata: metadata("master-1", 6),
+    token0Price: price("master-0", 2),
+    token1Price: price("master-1", 0.5),
+    policy: { maxObservationSkewMs: 1_000 },
+  };
+  assert.throws(() => assessStonV1PoolUsdValuation({
+    ...base,
+    token0Price: { ...base.token0Price, sourceIds: ["a", "a", "c"] },
+  }), /source accounting is inconsistent/);
+  assert.throws(() => assessStonV1PoolUsdValuation({
+    ...base,
+    token1Price: { ...base.token1Price, priceUsd: Number.NaN },
+  }), /consensus price must be finite and positive/);
+  assert.throws(() => assessStonV1PoolUsdValuation({
+    ...base,
+    token1Price: { ...base.token1Price, oldestObservedAt: "2026-12-27T13:00:01Z" },
+  }), /observation window is invalid/);
+});
+
 test("rejects unreconciled pool state and invalid numeric valuation", () => {
   assert.throws(() => assessStonV1PoolUsdValuation({
     pool: { ...pool, token1BalanceReconciliation: { ...pool.token1BalanceReconciliation, status: "blocked" as never } },
