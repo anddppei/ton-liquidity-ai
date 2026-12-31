@@ -67,6 +67,67 @@ export function readStonV1RuntimeConfig(env: StonV1RuntimeEnvironment): StonV1Ru
 }
 
 /**
+ * Holds a session-level PostgreSQL advisory lock for the lifetime of this
+ * observer. A dedicated client is required: transaction-scoped locks would
+ * be released before the polling loop starts.
+ */
+export async function acquireStonV1RuntimeLock(
+  pool: StonV1SqlPool,
+  poolAddress: string,
+): Promise<{ release(): Promise<void> }> {
+  const client = await pool.connect();
+  let acquired = false;
+  try {
+    const result = await client.query<{ acquired: boolean }>(
+      "SELECT pg_try_advisory_lock(hashtextextended($1, 0)) AS acquired",
+      [poolAddress],
+    );
+    if (result.rows.length !== 1 || typeof result.rows[0]?.acquired !== "boolean") {
+      throw new Error("invalid advisory lock response");
+    }
+    acquired = result.rows[0].acquired;
+    if (!acquired) {
+      client.release();
+      throw new Error("STON.fi V1 observer is already active for this pool");
+    }
+  } catch (error) {
+    if (!acquired) {
+      // If the contention branch already released the client, this release is
+      // harmless for node-postgres clients only when avoided explicitly below.
+      if (!(error instanceof Error && error.message === "STON.fi V1 observer is already active for this pool")) {
+        client.release(error instanceof Error ? error : new Error("advisory lock acquisition failed"));
+      }
+    }
+    throw error instanceof Error && error.message === "STON.fi V1 observer is already active for this pool"
+      ? error
+      : new Error("STON.fi V1 PostgreSQL observer lock could not be acquired");
+  }
+
+  let releasePromise: Promise<void> | undefined;
+  return {
+    release: () => {
+      releasePromise ??= (async () => {
+        try {
+          const result = await client.query<{ released: boolean }>(
+            "SELECT pg_advisory_unlock(hashtextextended($1, 0)) AS released",
+            [poolAddress],
+          );
+          if (result.rows.length !== 1 || result.rows[0]?.released !== true) {
+            throw new Error("advisory lock ownership was lost");
+          }
+          client.release();
+        } catch {
+          // Releasing the session also releases any remaining session locks.
+          client.release(new Error("STON.fi V1 advisory lock release failed"));
+          throw new Error("STON.fi V1 PostgreSQL observer lock release failed");
+        }
+      })();
+      return releasePromise;
+    },
+  };
+}
+
+/**
  * Starts one process-local, read-only STON.fi V1 observation loop after checking
  * the externally provisioned schema. It never runs migrations or enables trades.
  */
@@ -83,7 +144,7 @@ export async function initializeStonV1ObservationRuntime(input: {
     ...(config.tonCenterBaseUrl !== undefined ? { baseUrl: config.tonCenterBaseUrl } : {}),
     ...(config.tonCenterApiKey !== undefined ? { apiKey: config.tonCenterApiKey } : {}),
   });
-  const repository = new PostgresStonV1StateRepository(input.pool, {
+  const runtimeLock = await acquireStonV1RuntimeLock(input.pool, config.poolAddress);\n  const repository = new PostgresStonV1StateRepository(input.pool, {
     poolAddress: provider.normalizeAddress ? provider.normalizeAddress(config.poolAddress) : config.poolAddress,
     historyLimit: config.historyLimit,
   });
