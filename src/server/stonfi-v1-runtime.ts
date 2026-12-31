@@ -144,8 +144,12 @@ export async function initializeStonV1ObservationRuntime(input: {
     ...(config.tonCenterBaseUrl !== undefined ? { baseUrl: config.tonCenterBaseUrl } : {}),
     ...(config.tonCenterApiKey !== undefined ? { apiKey: config.tonCenterApiKey } : {}),
   });
-  const runtimeLock = await acquireStonV1RuntimeLock(input.pool, config.poolAddress);\n  const repository = new PostgresStonV1StateRepository(input.pool, {
-    poolAddress: provider.normalizeAddress ? provider.normalizeAddress(config.poolAddress) : config.poolAddress,
+  const normalizedPoolAddress = provider.normalizeAddress
+    ? provider.normalizeAddress(config.poolAddress)
+    : config.poolAddress;
+  const runtimeLock = await acquireStonV1RuntimeLock(input.pool, normalizedPoolAddress);
+  const repository = new PostgresStonV1StateRepository(input.pool, {
+    poolAddress: normalizedPoolAddress,
     historyLimit: config.historyLimit,
   });
   try {
