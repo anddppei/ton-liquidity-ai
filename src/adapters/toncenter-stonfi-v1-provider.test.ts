@@ -470,3 +470,29 @@ test("TON Center request deadline also covers a stalled response body", async ()
   await assert.rejects(provider.getMasterchainAnchor(), /timed out after 100ms/);
   assert.equal(aborted, true);
 });
+
+test("TON Center provider rejects non-canonical or out-of-range execution block identifiers", async () => {
+  const invalidBlocks = [
+    { workchain: 2 ** 31, shard: "0", seqno: 987 },
+    { workchain: 0.5, shard: "0", seqno: 987 },
+    { workchain: 0, shard: "01", seqno: 987 },
+    { workchain: 0, shard: "-0", seqno: 987 },
+    { workchain: 0, shard: "9223372036854775808", seqno: 987 },
+    { workchain: 0, shard: "0", seqno: Number.MAX_SAFE_INTEGER + 1 },
+  ];
+  for (const invalid of invalidBlocks) {
+    const fetchImpl: typeof fetch = async (input) => {
+      if (String(input).endsWith("/getMasterchainInfo")) {
+        return response({ last: { seqno: 123456, root_hash: rootHash } });
+      }
+      return response({
+        exit_code: 0,
+        stack: [addressSlice(lpWallet)],
+        block_id: { ...invalid, root_hash: rootHash, file_hash: fileHash },
+      });
+    };
+    const provider = createTonCenterStonV1ReadProvider({ fetchImpl });
+    await provider.getMasterchainAnchor();
+    await assert.rejects(provider.getLpWalletAddress(pool, owner, 123456), /execution block/);
+  }
+});
