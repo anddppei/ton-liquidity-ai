@@ -79,7 +79,24 @@ export async function assessStonV1ObservationHealth(input: {
     throw new RangeError("maxAgeMs must be a positive safe integer");
   }
 
-  const states = await input.repository.list();
+  let states: StonV1VerifiedPoolState[];
+  try {
+    states = await input.repository.list();
+  } catch {
+    // Storage outages/corruption must not escape the health assessor as an
+    // apparently healthy result or leak provider/database error details.
+    return {
+      historySize: 0,
+      maxAgeMs: input.maxAgeMs,
+      coverage: "retained_window_only",
+      status: "invalid_data",
+      latestSeqno: null,
+      latestObservedAt: null,
+      ageMs: null,
+      gapsDetected: 0,
+      skippedMasterchainBlocks: 0,
+    };
+  }
   const retainedStates = Array.isArray(states) ? states : [];
   const base = {
     historySize: retainedStates.length,
