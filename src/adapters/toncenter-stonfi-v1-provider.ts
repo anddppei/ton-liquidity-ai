@@ -135,12 +135,20 @@ function executionBlockFromResult(result: TonCenterRunResult): StonV1ExecutionBl
 export function createTonCenterStonV1ReadProvider(
   options: TonCenterOptions = {},
 ): StonV1PoolStateProvider {
-  const baseUrl = (options.baseUrl ?? "https://toncenter.com/api/v2").replace(/\/+$/, "");
-  const url = new URL(baseUrl);
+  const configuredBaseUrl = options.baseUrl ?? "https://toncenter.com/api/v2";
+  let url: URL;
+  try {
+    url = new URL(configuredBaseUrl);
+  } catch {
+    throw new RangeError("TON Center baseUrl must be a valid absolute HTTPS URL");
+  }
   if (url.protocol !== "https:" || !url.hostname || url.username || url.password
     || url.search || url.hash) {
     throw new RangeError("TON Center baseUrl must be an HTTPS URL without credentials, query, or fragment");
   }
+  // Use the parsed URL, not the unchecked input string: URL parsing canonicalizes
+  // dot segments and host syntax before any credential-bearing request is sent.
+  const baseUrl = url.toString().replace(/\/+$/, "");
   const timeoutMs = options.timeoutMs ?? 10_000;
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 100 || timeoutMs > 120_000) {
     throw new RangeError("timeoutMs must be a safe integer between 100 and 120000");
