@@ -233,6 +233,21 @@ test("TON Center provider rejects malformed stack entries and invalid configurat
 });
 
 
+test("TON Center provider sends requests to the canonicalized validated base URL", async () => {
+  const requestedUrls: string[] = [];
+  const fetchImpl: typeof fetch = async (input) => {
+    requestedUrls.push(String(input));
+    return response({ last: { seqno: 123456, root_hash: rootHash } });
+  };
+  const provider = createTonCenterStonV1ReadProvider({
+    baseUrl: "https://toncenter.com/api/v2/../api/v2/",
+    fetchImpl,
+  });
+  await provider.getMasterchainAnchor();
+  assert.deepEqual(requestedUrls, ["https://toncenter.com/api/api/v2/getMasterchainInfo"]);
+});
+
+
 test("TON Center provider reads pinned STON.fi V1 reserves and separates LP fee from protocol fees", async () => {
   const calls: Array<{ url: string; init?: RequestInit }> = [];
   const provider = createTonCenterStonV1ReadProvider({ fetchImpl: mockFetch(calls) });
