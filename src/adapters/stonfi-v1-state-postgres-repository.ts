@@ -25,6 +25,8 @@ export interface StonV1SqlPool {
 export interface PostgresStonV1StateRepositoryOptions {
   poolAddress: string;
   historyLimit?: number;
+  /** Monotonic observer ownership token issued while holding the session advisory lock. */
+  fencingToken?: string;
 }
 
 function cloneState(state: StonV1VerifiedPoolState): StonV1VerifiedPoolState {
@@ -78,6 +80,7 @@ function validateReserveDiagnostic(value: unknown, poolAddress: string): StonV1R
 export class PostgresStonV1StateRepository implements StonV1StateRepository {
   private readonly poolAddress: string;
   private readonly historyLimit: number;
+  private readonly fencingToken: string | undefined;
   private pending: Promise<void> = Promise.resolve();
   private closing = false;
   private closed = false;
@@ -93,6 +96,23 @@ export class PostgresStonV1StateRepository implements StonV1StateRepository {
     }
     this.poolAddress = options.poolAddress;
     this.historyLimit = options.historyLimit ?? 288;
+    if (options.fencingToken !== undefined
+      && (!/^[1-9][0-9]*$/.test(options.fencingToken)
+        || BigInt(options.fencingToken) > 9_223_372_036_854_775_807n)) {
+      throw new RangeError("fencingToken must be a positive PostgreSQL bigint string");
+    }
+    this.fencingToken = options.fencingToken;
+  }
+
+  private async assertFencingToken(client: StonV1SqlClient): Promise<void> {
+    if (this.fencingToken === undefined) return;
+    const result = await client.query<{ fencing_token: string }>(
+      "SELECT fencing_token::text AS fencing_token FROM stonfi_v1_observer_fences WHERE pool_address = $1 FOR SHARE",
+      [this.poolAddress],
+    );
+    if (result.rows.length !== 1 || result.rows[0]?.fencing_token !== this.fencingToken) {
+      throw new Error("STON.fi V1 observer fencing token is stale or unavailable");
+    }
   }
 
   append(input: StonV1VerifiedPoolState): Promise<StonV1StateTransition | undefined> {
@@ -121,6 +141,7 @@ export class PostgresStonV1StateRepository implements StonV1StateRepository {
           "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
           [`stonfi-v1:${this.poolAddress}`],
         );
+        await this.assertFencingToken(client);
         // Retry-safe idempotency: an exact replay of an already committed
         // seqno is acknowledged without inserting or advancing the head. A
         // different payload at that seqno is a hard conflict, never an overwrite.
@@ -245,6 +266,7 @@ export class PostgresStonV1StateRepository implements StonV1StateRepository {
         await client.query("BEGIN");
         inTransaction = true;
         await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [`stonfi-v1:${this.poolAddress}`]);
+        await this.assertFencingToken(client);
         const existing = await client.query<{ diagnostic: unknown }>(
           "SELECT diagnostic FROM stonfi_v1_reserve_diagnostics WHERE pool_address = $1 AND event_id = $2",
           [this.poolAddress, stable.eventId],
