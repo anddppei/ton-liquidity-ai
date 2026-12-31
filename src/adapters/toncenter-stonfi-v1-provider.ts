@@ -56,11 +56,17 @@ function canonicalHash(value: unknown, name: string): string {
 function parseBlockId(value: unknown): StonV1ExecutionBlock {
   const block = record(value, "execution block_id");
   if (!Number.isSafeInteger(block.workchain)
+    || (block.workchain as number) < -(2 ** 31)
+    || (block.workchain as number) > (2 ** 31) - 1
     || typeof block.shard !== "string"
-    || !/^-?\d+$/.test(block.shard)
+    || !/^-?(?:0|[1-9]\d*)$/.test(block.shard)
     || !Number.isSafeInteger(block.seqno)
     || (block.seqno as number) < 0) {
     throw new Error("TON Center execution block identifier is malformed");
+  }
+  const shard = BigInt(block.shard);
+  if (shard < -(1n << 63n) || shard > (1n << 63n) - 1n) {
+    throw new Error("TON Center execution block shard is outside the signed 64-bit range");
   }
   return {
     workchain: block.workchain as number,
