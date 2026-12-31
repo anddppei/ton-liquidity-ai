@@ -148,11 +148,11 @@ export async function initializeStonV1ObservationRuntime(input: {
     ? provider.normalizeAddress(config.poolAddress)
     : config.poolAddress;
   const runtimeLock = await acquireStonV1RuntimeLock(input.pool, normalizedPoolAddress);
-  const repository = new PostgresStonV1StateRepository(input.pool, {
-    poolAddress: normalizedPoolAddress,
-    historyLimit: config.historyLimit,
-  });
   try {
+    const repository = new PostgresStonV1StateRepository(input.pool, {
+      poolAddress: normalizedPoolAddress,
+      historyLimit: config.historyLimit,
+    });
     // Read probes verify that all required tables exist without applying DDL.
     await Promise.all([repository.latest(), repository.list(), repository.listReserveDiagnostics(1)]);
     if (config.reserveChangeThresholdBps !== undefined) {
@@ -198,7 +198,6 @@ export async function initializeStonV1ObservationRuntime(input: {
       },
     };
   } catch {
-    await repository.close().catch(() => undefined);
     await runtimeLock.release().catch(() => undefined);
     // Do not leak database URLs, API keys, or upstream-controlled messages.
     throw new Error("STON.fi V1 runtime initialization failed; verify the external schema and configuration");
