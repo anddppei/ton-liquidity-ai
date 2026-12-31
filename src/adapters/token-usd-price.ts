@@ -110,8 +110,9 @@ export function assessTokenUsdPriceConsensus(
     }
     let sourceUrl: URL;
     try { sourceUrl = new URL(item.source); } catch { throw new RangeError("Price source must be a valid HTTPS URL"); }
-    if (sourceUrl.protocol !== "https:" || sourceUrl.username || sourceUrl.password) {
-      throw new RangeError("Price source must be HTTPS without embedded credentials");
+    if (sourceUrl.protocol !== "https:" || !sourceUrl.hostname
+      || sourceUrl.username || sourceUrl.password || sourceUrl.search || sourceUrl.hash) {
+      throw new RangeError("Price source must be HTTPS without credentials, query, or fragment");
     }
     const observedAtMs = timestamp(item.observedAt);
     const ageMs = policy.nowMs - observedAtMs;
