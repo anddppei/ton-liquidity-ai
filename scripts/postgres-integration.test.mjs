@@ -489,3 +489,43 @@ test("PostgreSQL reserve diagnostics: idempotency and retention independent dura
     await pool.end();
   }
 });
+
+test("PostgreSQL reserve diagnostic reconciliation backfills retained transitions", {
+  skip: !databaseUrl || !Pool,
+}, async () => {
+  const pool = new Pool({ connectionString: databaseUrl, max: 3 });
+  const poolAddress = `${process.env.TEST_POOL_ADDRESS}-diagnostic-reconcile`;
+  const repository = new PostgresStonV1StateRepository(pool, { poolAddress, historyLimit: 2 });
+  const schema = await readFile(new URL("../docs/postgres-stonfi-v1-state-schema.sql", import.meta.url), "utf8");
+  const withPool = (seqno, second, rootByte) => {
+    const value = state(seqno, second, rootByte);
+    value.poolAddress = poolAddress;
+    value.token0WalletAudit.ownerAddress = poolAddress;
+    value.token1WalletAudit.ownerAddress = poolAddress;
+    return value;
+  };
+  try {
+    await pool.query(schema);
+    await pool.query("DELETE FROM stonfi_v1_reserve_diagnostics WHERE pool_address = $1", [poolAddress]);
+    await pool.query("DELETE FROM stonfi_v1_state_heads WHERE pool_address = $1", [poolAddress]);
+    await pool.query("DELETE FROM stonfi_v1_state_history WHERE pool_address = $1", [poolAddress]);
+    await repository.append(withPool(100, 0, "a"));
+    await repository.append(withPool(101, 1, "b"));
+    await repository.append(withPool(102, 2, "c"));
+    assert.deepEqual(await repository.reconcileReserveDiagnostics(10_000), {
+      transitionsChecked: 1, inserted: 1, existing: 0,
+    });
+    assert.deepEqual(await repository.reconcileReserveDiagnostics(10_000), {
+      transitionsChecked: 1, inserted: 0, existing: 1,
+    });
+    assert.deepEqual((await repository.listReserveDiagnostics()).map((item) => item.eventId), [
+      `${poolAddress}:101:102`,
+    ]);
+  } finally {
+    await repository.close();
+    await pool.query("DELETE FROM stonfi_v1_reserve_diagnostics WHERE pool_address = $1", [poolAddress]).catch(() => undefined);
+    await pool.query("DELETE FROM stonfi_v1_state_heads WHERE pool_address = $1", [poolAddress]).catch(() => undefined);
+    await pool.query("DELETE FROM stonfi_v1_state_history WHERE pool_address = $1", [poolAddress]).catch(() => undefined);
+    await pool.end();
+  }
+});
