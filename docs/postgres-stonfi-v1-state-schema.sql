@@ -57,9 +57,24 @@ CREATE TABLE IF NOT EXISTS stonfi_v1_state_heads (
 --    the configured newest-N retention window, all in the same transaction.
 -- 5. COMMIT. The head row is protected by its foreign key from being pruned.
 --
--- Grant the runtime role SELECT/INSERT on history and SELECT/INSERT/UPDATE on
--- heads, plus SELECT/INSERT/UPDATE on stonfi_v1_observer_fences. Do not grant
--- UPDATE/DELETE on history to the application role.
+-- IMPORTANT: the current repository performs retention with DELETE FROM
+-- stonfi_v1_state_history, so its runtime role also needs DELETE on history.
+-- This means table grants alone cannot make history immutable or prevent a
+-- credential holder from bypassing the repository's fencing checks. Do not
+-- describe this deployment as database-enforced fencing or immutable history.
+--
+-- Minimum direct-table privileges for the current implementation are:
+--   history:     SELECT, INSERT, DELETE (DELETE is used only for retention)
+--   heads:       SELECT, INSERT, UPDATE
+--   fences:      SELECT, INSERT, UPDATE
+--   diagnostics: SELECT, INSERT
+-- Avoid granting UPDATE on history or UPDATE/DELETE on diagnostics. Restrict
+-- runtime credentials and network access. For a stronger DB security boundary,
+-- move writes/retention/fence allocation behind carefully reviewed
+-- SECURITY DEFINER functions owned by a non-login schema role, then revoke
+-- direct table DML from the runtime role. That migration is not implemented
+-- by this schema file.
+--
 -- Retention is performed by the repository transaction while holding the
 -- per-pool advisory lock. list() returns retained rows oldest-first.
 --
