@@ -493,6 +493,6 @@ test("TON Center provider rejects non-canonical or out-of-range execution block 
     };
     const provider = createTonCenterStonV1ReadProvider({ fetchImpl });
     await provider.getMasterchainAnchor();
-    await assert.rejects(provider.getLpWalletAddress(pool, owner, 123456), /execution block/);
+    await assert.rejects(provider.getLpWalletAddress(pool, owner, 123456), /execution block/, `accepted invalid block: ${JSON.stringify(invalid)}`);
   }
 });
