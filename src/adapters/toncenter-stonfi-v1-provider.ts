@@ -174,17 +174,24 @@ export function createTonCenterStonV1ReadProvider(
 
   async function post(path: string, body: unknown): Promise<Record<string, unknown>> {
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), timeoutMs);
+    let rejectTimeout!: (reason: Error) => void;
+    const timeoutPromise = new Promise<never>((_resolve, reject) => {
+      rejectTimeout = reject;
+    });
+    const timeout = setTimeout(() => {
+      controller.abort();
+      rejectTimeout(new Error(`TON Center ${path} timed out after ${timeoutMs}ms`));
+    }, timeoutMs);
     try {
       const headers: Record<string, string> = { "content-type": "application/json" };
       if (options.apiKey) headers["X-API-Key"] = options.apiKey;
-      const response = await fetchImpl(`${baseUrl}/${path}`, {
+      const response = await Promise.race([fetchImpl(`${baseUrl}/${path}`, {
         method: "POST",
         headers,
         body: JSON.stringify(body),
         signal: controller.signal,
         redirect: "error",
-      });
+      }), timeoutPromise]);
       const contentType = response.headers.get("content-type");
       const mediaType = contentType?.split(";", 1)[0]?.trim().toLowerCase();
       if (!mediaType || !(mediaType === "application/json" || /^application\/[a-z0-9!#\$&^_.+~-]+\+json$/.test(mediaType))) {
@@ -204,7 +211,7 @@ export function createTonCenterStonV1ReadProvider(
       let totalBytes = 0;
       try {
         while (true) {
-          const { done, value } = await reader.read();
+          const { done, value } = await Promise.race([reader.read(), timeoutPromise]);
           if (done) break;
           totalBytes += value.byteLength;
           if (totalBytes > maxResponseBytes) {
