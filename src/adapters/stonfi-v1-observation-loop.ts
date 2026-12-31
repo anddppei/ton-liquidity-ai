@@ -45,6 +45,8 @@ export async function observeStonV1PoolOnce(input: {
   now?: () => number;
   /** Optional explicit diagnostic threshold; omitted means no reserve alert is computed. */
   reserveChangeThresholdBps?: number;
+  /** Optional final safety gate immediately before the durable state append. */
+  beforeCommit?: () => Promise<void>;
 }): Promise<StonV1ObservationResult> {
   if (input.reserveChangeThresholdBps !== undefined
     && (!Number.isSafeInteger(input.reserveChangeThresholdBps)
@@ -75,6 +77,7 @@ export async function observeStonV1PoolOnce(input: {
   }
 
   try {
+    await input.beforeCommit?.();
     const transition = await input.repository.append(state);
     let reserveDiagnostic: StonV1ReserveChangeDiagnostic | null = null;
     let reserveDiagnosticPersistence: "not_requested" | "not_supported" | "persisted" | "failed" = "not_requested";
