@@ -46,27 +46,35 @@ function isStringArray(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((item) => typeof item === "string");
 }
 function isTimestampOrNull(value: unknown): value is string | null {
-  return value === null || (typeof value === "string" && Number.isFinite(Date.parse(value)));
+  if (value === null) return true;
+  if (typeof value !== "string") return false;
+  const timestamp = Date.parse(value);
+  return Number.isFinite(timestamp) && new Date(timestamp).toISOString() === value;
 }
 
 /** Treat the API as an untrusted runtime boundary; malformed fields must not reach React rendering. */
 function isDashboardResponse(value: unknown): value is Dashboard {
   if (!isRecord(value) || value.mode !== "paper" || value.executionEnabled !== false
-    || !Number.isSafeInteger(value.poolsTracked) || (value.poolsTracked as number) < 0
+    || !isNonNegativeSafeInteger(value.poolsTracked) || value.poolsTracked > 2_000
     || !Array.isArray(value.assessments) || value.assessments.length > 2_000
-    || !Array.isArray(value.openPaperPositions) || !isRecord(value.dataFreshness)) return false;
+    || !Array.isArray(value.openPaperPositions) || value.openPaperPositions.length > 2_000
+    || !isRecord(value.dataFreshness)) return false;
 
   const poolIds = new Set<string>();
   for (const item of value.assessments) {
     if (!isRecord(item) || typeof item.poolId !== "string" || item.poolId.length === 0 || poolIds.has(item.poolId)
       || typeof item.poolCurve !== "string" || !POOL_CURVES.has(item.poolCurve as PoolCurve)
+      || item.poolId.length > 256
       || !isFiniteNumber(item.aprBeforeIlEstimate) || !isNullableFiniteNumber(item.netAprEstimate)
       || !isFiniteNumber(item.feeAprEstimate) || !isFiniteNumber(item.rewardApr)
       || !isNullableFiniteNumber(item.impermanentLossEstimate)
       || !["unavailable", "estimated"].includes(String(item.ilEstimateStatus))
       || !isFiniteNumber(item.riskScore) || item.riskScore < 0 || item.riskScore > 100
       || !["low", "medium", "high"].includes(String(item.confidence))
-      || !isStringArray(item.warnings) || !SIGNALS.has(String(item.signal)) || !isStringArray(item.rationale)) return false;
+      || !isStringArray(item.warnings) || item.warnings.length > 100
+      || item.warnings.some((warning) => warning.length > 1_000)
+      || !SIGNALS.has(String(item.signal)) || !isStringArray(item.rationale)
+      || item.rationale.length > 100 || item.rationale.some((reason) => reason.length > 1_000)) return false;
     poolIds.add(item.poolId);
   }
   if (value.assessments.length !== value.poolsTracked) return false;
@@ -74,9 +82,10 @@ function isDashboardResponse(value: unknown): value is Dashboard {
   const positionIds = new Set<string>();
   for (const position of value.openPaperPositions) {
     if (!isRecord(position) || typeof position.id !== "string" || position.id.length === 0
-      || positionIds.has(position.id) || typeof position.poolId !== "string" || position.poolId.length === 0
-      || !isFiniteNumber(position.entryValueUsd) || position.entryValueUsd < 0
-      || !isFiniteNumber(position.currentValueUsd) || position.currentValueUsd < 0) return false;
+      || position.id.length > 256 || positionIds.has(position.id)
+      || typeof position.poolId !== "string" || position.poolId.length === 0 || position.poolId.length > 256
+      || !isFiniteNumber(position.entryValueUsd) || position.entryValueUsd < 0 || position.entryValueUsd > 1e15
+      || !isFiniteNumber(position.currentValueUsd) || position.currentValueUsd < 0 || position.currentValueUsd > 1e15) return false;
     positionIds.add(position.id);
   }
 
@@ -89,7 +98,8 @@ function isDashboardResponse(value: unknown): value is Dashboard {
   if (freshness.tracked === 0) {
     return freshness.status === "no_data" && freshness.newestObservedAt === null && freshness.oldestObservedAt === null;
   }
-  if (freshness.newestObservedAt === null || freshness.oldestObservedAt === null) return false;
+  if (freshness.newestObservedAt === null || freshness.oldestObservedAt === null
+    || Date.parse(freshness.oldestObservedAt) > Date.parse(freshness.newestObservedAt)) return false;
   if (freshness.status === "fresh") return freshness.fresh === freshness.tracked && freshness.stale === 0;
   if (freshness.status === "stale") return freshness.stale === freshness.tracked && freshness.fresh === 0;
   return freshness.status === "mixed" && freshness.fresh > 0 && freshness.stale > 0;
