@@ -117,3 +117,12 @@ test("rejects control characters in forged consensus source identifiers", () => 
     valuationObservedAt: "2026-12-27T12:59:00Z", maxTimestampSkewMs: 60_000,
   }), /provenance or integrity/);
 });
+
+
+test("rejects malformed pool and provider identity fields before consensus", () => {
+  assert.throws(() => assessPoolVolumeConsensus(observations, {
+    ...policy, expectedPoolId: "pool-1\\n",
+  }), /Expected pool identity/);
+  assert.throws(() => assessPoolVolumeConsensus(observations.map((item, index) =>
+    index === 1 ? { ...item, providerGroup: "group-b\\t" } : item), policy), /empty or not trusted/);
+});
