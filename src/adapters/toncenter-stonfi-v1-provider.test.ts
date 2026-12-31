@@ -427,3 +427,26 @@ test("TON Center provider aborts a stalled request at the configured deadline", 
   assert.equal(aborted, true);
 });
 
+test("TON Center request deadline also covers a stalled response body", async () => {
+  let aborted = false;
+  const fetchImpl: typeof fetch = async (_input, init) => {
+    const signal = init?.signal;
+    if (!signal) throw new Error("request signal missing");
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        const onAbort = () => {
+          aborted = true;
+          controller.error(new DOMException("Aborted", "AbortError"));
+        };
+        if (signal.aborted) onAbort();
+        else signal.addEventListener("abort", onAbort, { once: true });
+      },
+    });
+    return new Response(body, {
+      headers: { "content-type": "application/json" },
+    });
+  };
+  const provider = createTonCenterStonV1ReadProvider({ timeoutMs: 100, fetchImpl });
+  await assert.rejects(provider.getMasterchainAnchor(), /timed out after 100ms/);
+  assert.equal(aborted, true);
+});
