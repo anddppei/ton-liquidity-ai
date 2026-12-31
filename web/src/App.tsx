@@ -39,6 +39,9 @@ function isFiniteNumber(value: unknown): value is number {
 function isNullableFiniteNumber(value: unknown): value is number | null {
   return value === null || isFiniteNumber(value);
 }
+function isNonNegativeSafeInteger(value: unknown): value is number {
+  return Number.isSafeInteger(value) && (value as number) >= 0;
+}
 function isStringArray(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((item) => typeof item === "string");
 }
@@ -78,10 +81,9 @@ function isDashboardResponse(value: unknown): value is Dashboard {
   }
 
   const freshness = value.dataFreshness;
-  if (!FRESHNESS.has(String(freshness.status)) || !Number.isSafeInteger(freshness.tracked)
-    || !Number.isSafeInteger(freshness.fresh) || !Number.isSafeInteger(freshness.stale)
-    || (freshness.tracked as number) < 0 || (freshness.fresh as number) < 0 || (freshness.stale as number) < 0
-    || (freshness.fresh as number) + (freshness.stale as number) !== freshness.tracked
+  if (!FRESHNESS.has(String(freshness.status)) || !isNonNegativeSafeInteger(freshness.tracked)
+    || !isNonNegativeSafeInteger(freshness.fresh) || !isNonNegativeSafeInteger(freshness.stale)
+    || freshness.fresh + freshness.stale !== freshness.tracked
     || freshness.tracked !== value.poolsTracked
     || !isTimestampOrNull(freshness.newestObservedAt) || !isTimestampOrNull(freshness.oldestObservedAt)) return false;
   if (freshness.tracked === 0) {
