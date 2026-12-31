@@ -9,7 +9,7 @@ const policy = {
   maxObservationAgeMs: 120_000, maxDeviationFraction: 0.03,
 };
 const observations = [
-  { poolId: "pool-1", dex: "stonfi" as const, sourceId: "a", providerGroup: "group-a", volumeUsd: 100_000, windowStart: "2026-12-26T12:59:00Z", windowEnd: "2026-12-27T12:59:00Z", observedAt: "2026-12-27T12:59:30Z", source: "https://a.example/volume" },
+  { poolId: "pool-1", trustedSources: policy.trustedSources, dex: "stonfi" as const, sourceId: "a", providerGroup: "group-a", volumeUsd: 100_000, windowStart: "2026-12-26T12:59:00Z", windowEnd: "2026-12-27T12:59:00Z", observedAt: "2026-12-27T12:59:30Z", source: "https://a.example/volume" },
   { poolId: "pool-1", dex: "stonfi" as const, sourceId: "b", providerGroup: "group-b", volumeUsd: 101_000, windowStart: "2026-12-26T12:59:00Z", windowEnd: "2026-12-27T12:59:00Z", observedAt: "2026-12-27T12:59:35Z", source: "https://b.example/volume" },
   { poolId: "pool-1", dex: "stonfi" as const, sourceId: "c", providerGroup: "group-c", volumeUsd: 99_000, windowStart: "2026-12-26T12:59:00Z", windowEnd: "2026-12-27T12:59:00Z", observedAt: "2026-12-27T12:59:40Z", source: "https://c.example/volume" },
 ];
@@ -139,4 +139,21 @@ test("rejects malformed pool and provider identity fields before consensus", () 
 
 test("rejects forged provider groups even when the source ID is trusted", () => {
   assert.throws(() => assessPoolVolumeConsensus(observations.map((item, index) => index === 1 ? { ...item, providerGroup: "attacker-controlled-group" } : item), policy), /not trusted/);
+});
+
+\ntest("rejects forged provider groups at the public fee APR boundary", () => {
+  const volume = assessPoolVolumeConsensus(observations, policy);
+  assert.throws(() => estimateFeeAprFromVolume({
+    poolId: "pool-1", trustedSources: policy.trustedSources,
+    volume: { ...volume, sources: volume.sources.map((source, index) =>
+      index === 1 ? { ...source, providerGroup: "attacker-group" } : source) },
+    tvlUsd: 1_000_000, lpFeeRate: 0.002,
+    valuationObservedAt: "2026-12-27T12:59:00Z", maxTimestampSkewMs: 60_000,
+  }), /trusted registry/);
+  assert.throws(() => estimateFeeAprFromVolume({
+    poolId: "pool-1", trustedSources: [{ sourceId: "a", providerGroup: "group-a" },
+      { sourceId: "b", providerGroup: "attacker-group" }, { sourceId: "c", providerGroup: "group-c" }],
+    volume, tvlUsd: 1_000_000, lpFeeRate: 0.002,
+    valuationObservedAt: "2026-12-27T12:59:00Z", maxTimestampSkewMs: 60_000,
+  }), /trusted registry/);
 });
