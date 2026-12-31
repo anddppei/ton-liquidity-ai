@@ -15,10 +15,15 @@ export interface PoolVolumeObservation {
   source: string;
 }
 
+export interface TrustedPoolVolumeSource {
+  sourceId: string;
+  providerGroup: string;
+}
+
 export interface PoolVolumePolicy {
   expectedPoolId: string;
   expectedDex: PoolVolumeObservation["dex"];
-  trustedSources: readonly { sourceId: string; providerGroup: string }[];
+  trustedSources: readonly TrustedPoolVolumeSource[];
   nowMs: number;
   maxObservationAgeMs: number;
   maxFutureSkewMs?: number;
@@ -35,7 +40,7 @@ export interface PoolVolumeConsensus {
   volume24hUsd: number;
   sourceCount: number;
   sourceIds: string[];
-  sources: Array<{ sourceId: string; providerGroup: string }>;
+  sources: TrustedPoolVolumeSource[];
   windowStart: string;
   windowEnd: string;
   oldestObservedAt: string;
@@ -189,6 +194,56 @@ export function assessPoolVolumeConsensus(
   };
 }
 
+/**
+ * Re-checks provenance against an operator-owned registry at every consumer
+ * boundary. A consensus object's self-reported groups are never sufficient.
+ */
+export function assertTrustedPoolVolumeProvenance(
+  consensus: PoolVolumeConsensus,
+  trustedSources: readonly TrustedPoolVolumeSource[],
+): void {
+  if (!Array.isArray(trustedSources)) {
+    throw new RangeError("Trusted volume source registry is required");
+  }
+  const registry = new Map<string, string>();
+  for (const trusted of trustedSources) {
+    if (!trusted || typeof trusted !== "object"
+      || typeof trusted.sourceId !== "string" || !trusted.sourceId.trim()
+      || trusted.sourceId !== trusted.sourceId.trim() || trusted.sourceId.length > 128
+      || /[\\u0000-\\u001f\\u007f]/.test(trusted.sourceId)
+      || typeof trusted.providerGroup !== "string" || !trusted.providerGroup.trim()
+      || trusted.providerGroup !== trusted.providerGroup.trim() || trusted.providerGroup.length > 128
+      || /[\\u0000-\\u001f\\u007f]/.test(trusted.providerGroup)
+      || registry.has(trusted.sourceId)) {
+      throw new RangeError("Trusted source registry must contain unique canonical source mappings");
+    }
+    registry.set(trusted.sourceId, trusted.providerGroup);
+  }
+  if (!consensus || !Array.isArray(consensus.sources)
+    || !Array.isArray(consensus.sourceIds)
+    || consensus.sources.length !== consensus.sourceCount
+    || consensus.sourceIds.length !== consensus.sourceCount) {
+    throw new Error("Volume consensus provenance is missing or inconsistent");
+  }
+  const seenIds = new Set<string>();
+  const seenGroups = new Set<string>();
+  for (const source of consensus.sources) {
+    if (!source || typeof source !== "object"
+      || typeof source.sourceId !== "string" || typeof source.providerGroup !== "string"
+      || registry.get(source.sourceId) !== source.providerGroup
+      || seenIds.has(source.sourceId) || seenGroups.has(source.providerGroup)) {
+      throw new Error("Volume source provenance does not match the trusted registry");
+    }
+    seenIds.add(source.sourceId);
+    seenGroups.add(source.providerGroup);
+  }
+  if (seenIds.size !== consensus.sourceIds.length
+    || consensus.sourceIds.some((id) => !seenIds.has(id))
+    || new Set(consensus.sourceIds).size !== consensus.sourceIds.length) {
+    throw new Error("Volume source IDs do not match trusted provenance");
+  }
+}
+
 export interface FeeAprScreening {
   status: "ready";
   poolId: string;
@@ -241,6 +296,7 @@ export function estimateFeeAprFromVolume(input: {
     || consensus.maxDeviationFraction < 0 || consensus.maxDeviationFraction >= 1) {
     throw new Error("Volume consensus provenance or integrity is invalid");
   }
+  assertTrustedPoolVolumeProvenance(consensus, input.trustedSources);
   if (!Number.isFinite(input.tvlUsd) || input.tvlUsd <= 0
     || !Number.isFinite(input.lpFeeRate) || input.lpFeeRate < 0 || input.lpFeeRate > 0.1) {
     throw new RangeError("TVL or LP fee rate is outside supported bounds");
