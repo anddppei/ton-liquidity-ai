@@ -74,18 +74,23 @@ export function readStonV1RuntimeConfig(env: StonV1RuntimeEnvironment): StonV1Ru
 export async function acquireStonV1RuntimeLock(
   pool: StonV1SqlPool,
   poolAddress: string,
-): Promise<{ release(): Promise<void> }> {
+): Promise<{ assertHeld(): Promise<void>; release(): Promise<void> }> {
   const client = await pool.connect();
   let acquired = false;
+  let backendPid: number | undefined;
   try {
-    const result = await client.query<{ acquired: boolean }>(
-      "SELECT pg_try_advisory_lock(hashtextextended($1, 0)) AS acquired",
+    const result = await client.query<{ acquired: boolean; backend_pid: number }>(
+      "SELECT pg_try_advisory_lock(hashtextextended($1, 0)) AS acquired, pg_backend_pid() AS backend_pid",
       [poolAddress],
     );
-    if (result.rows.length !== 1 || typeof result.rows[0]?.acquired !== "boolean") {
+    if (result.rows.length !== 1
+      || typeof result.rows[0]?.acquired !== "boolean"
+      || !Number.isSafeInteger(result.rows[0]?.backend_pid)
+      || (result.rows[0]?.backend_pid ?? 0) <= 0) {
       throw new Error("invalid advisory lock response");
     }
     acquired = result.rows[0].acquired;
+    backendPid = result.rows[0].backend_pid;
     if (!acquired) {
       client.release();
       throw new Error("STON.fi V1 observer is already active for this pool");
@@ -105,6 +110,18 @@ export async function acquireStonV1RuntimeLock(
 
   let releasePromise: Promise<void> | undefined;
   return {
+    assertHeld: async () => {
+      try {
+        const result = await client.query<{ backend_pid: number }>(
+          "SELECT pg_backend_pid() AS backend_pid",
+        );
+        if (result.rows.length !== 1 || result.rows[0]?.backend_pid !== backendPid) {
+          throw new Error("observer lock session changed");
+        }
+      } catch {
+        throw new Error("STON.fi V1 observer database lock is no longer available");
+      }
+    },
     release: () => {
       releasePromise ??= (async () => {
         try {
@@ -148,8 +165,9 @@ export async function initializeStonV1ObservationRuntime(input: {
     ? provider.normalizeAddress(config.poolAddress)
     : config.poolAddress;
   const runtimeLock = await acquireStonV1RuntimeLock(input.pool, normalizedPoolAddress);
+  let repository: PostgresStonV1StateRepository | undefined;
   try {
-    const repository = new PostgresStonV1StateRepository(input.pool, {
+    repository = new PostgresStonV1StateRepository(input.pool, {
       poolAddress: normalizedPoolAddress,
       historyLimit: config.historyLimit,
     });
@@ -161,7 +179,9 @@ export async function initializeStonV1ObservationRuntime(input: {
     const supervisor = new StonV1ObservationSupervisor({
       intervalMs: config.intervalMs,
       ...(input.now ? { now: input.now } : {}),
-      runObservation: () => observeStonV1PoolOnce({
+      runObservation: async () => {
+        await runtimeLock.assertHeld();
+        return observeStonV1PoolOnce({
         provider,
         repository,
         poolAddress: config.poolAddress,
@@ -171,7 +191,8 @@ export async function initializeStonV1ObservationRuntime(input: {
         ...(config.reserveChangeThresholdBps !== undefined
           ? { reserveChangeThresholdBps: config.reserveChangeThresholdBps }
           : {}),
-      }),
+        });
+      },
       readHealth: (nowMs) => assessStonV1ObservationHealth({
         repository,
         nowMs,
@@ -188,7 +209,7 @@ export async function initializeStonV1ObservationRuntime(input: {
             await supervisor.stop();
           } finally {
             try {
-              await repository.close();
+              await repository?.close();
             } finally {
               await runtimeLock.release();
             }
@@ -198,6 +219,7 @@ export async function initializeStonV1ObservationRuntime(input: {
       },
     };
   } catch {
+    await repository?.close().catch(() => undefined);
     await runtimeLock.release().catch(() => undefined);
     // Do not leak database URLs, API keys, or upstream-controlled messages.
     throw new Error("STON.fi V1 runtime initialization failed; verify the external schema and configuration");
