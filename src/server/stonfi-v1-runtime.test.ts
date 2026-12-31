@@ -52,7 +52,7 @@ test("STON.fi runtime holds and releases a session advisory lock exactly once", 
   const pool: StonV1SqlPool = {
     connect: async () => ({
       query: async <Row extends Record<string, unknown> = Record<string, unknown>>(sql: string, values?: unknown[]) => {
-        calls.push({ sql, values });
+        calls.push(values === undefined ? { sql } : { sql, values });
         const rows = sql.includes("pg_try_advisory_lock")
           ? [{ acquired: true }]
           : [{ released: true }];
