@@ -1,4 +1,5 @@
 import type { StonV1VerifiedPoolState } from "./stonfi-v1-pool-state.js";
+import { validateStonV1StateSnapshot, validateStonV1StateTransition } from "./stonfi-v1-state-sequence.js";
 import type { StonV1StateRepository } from "./stonfi-v1-state-repository.js";
 
 export type StonV1ObservationHealthStatus =
@@ -101,7 +102,15 @@ export async function assessStonV1ObservationHealth(input: {
   let previous: StonV1VerifiedPoolState | undefined;
   for (const state of states) {
     const observedAtMs = strictObservationTime(state.observedAt);
-    if (observedAtMs === undefined
+    let snapshotInvalid = false;
+    try {
+      validateStonV1StateSnapshot(state, "health observation");
+      if (previous !== undefined) validateStonV1StateTransition(previous, state);
+    } catch {
+      snapshotInvalid = true;
+    }
+    if (snapshotInvalid
+      || observedAtMs === undefined
       || !Number.isSafeInteger(state.masterchainAnchor?.seqno)
       || state.masterchainAnchor.seqno < 0
       || !state.poolAddress
