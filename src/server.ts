@@ -122,11 +122,26 @@ async function startServer(): Promise<void> {
         });
       }
       if (req.method === "GET" && url.pathname === "/api/stonfi-v1/status") {
+        const diagnostics = stonV1Runtime?.supervisor.diagnostics;
+        const cycle = diagnostics?.lastCycle;
         return send(res, 200, {
           enabled: stonV1Runtime !== null,
           mode: "paper",
           executionEnabled: false,
-          observation: stonV1Runtime?.supervisor.diagnostics ?? null,
+          observation: diagnostics ? {
+            status: diagnostics.status,
+            cycleInFlight: diagnostics.cycleInFlight,
+            cyclesCompleted: diagnostics.cyclesCompleted,
+            consecutiveFailures: diagnostics.consecutiveFailures,
+            lastCycle: cycle ? {
+              startedAtMs: cycle.startedAtMs,
+              completedAtMs: cycle.completedAtMs,
+              durationMs: cycle.durationMs,
+              status: cycle.status,
+              failureCode: cycle.failureCode,
+              health: cycle.health,
+            } : null,
+          } : null,
         });
       }
       if (req.method === "GET" && url.pathname === "/api/dashboard") {
