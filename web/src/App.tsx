@@ -105,6 +105,84 @@ function isDashboardResponse(value: unknown): value is Dashboard {
   return freshness.status === "mixed" && freshness.fresh > 0 && freshness.stale > 0;
 }
 
+type StonHealth = {
+  status: "no_data" | "fresh_contiguous" | "fresh_with_gaps" | "stale" | "invalid_data" | "unavailable";
+  historySize: number;
+  latestSeqno: number | null;
+  latestObservedAt: string | null;
+  ageMs: number | null;
+  maxAgeMs: number;
+  gapsDetected: number;
+  skippedMasterchainBlocks: number;
+  coverage: "retained_window_only";
+};
+type StonStatus = {
+  enabled: boolean;
+  mode: "paper";
+  executionEnabled: false;
+  observation: null | {
+    status: "stopped" | "running" | "stopping";
+    cycleInFlight: boolean;
+    cyclesCompleted: number;
+    consecutiveFailures: number;
+    lastCycle: null | {
+      status: "healthy" | "degraded";
+      failureCode: string | null;
+      completedAtMs: number | null;
+      durationMs: number | null;
+      health: StonHealth | null;
+    };
+  };
+};
+const STON_HEALTH = new Set(["no_data", "fresh_contiguous", "fresh_with_gaps", "stale", "invalid_data", "unavailable"]);
+const STON_FAILURES = new Set(["observation_rejected", "health_check_failed", "health_no_data", "health_stale", "health_gaps", "health_invalid_data", "health_storage_unavailable", "clock_invalid"]);
+function isStonHealth(value: unknown): value is StonHealth {
+  return isRecord(value) && STON_HEALTH.has(String(value.status))
+    && isNonNegativeSafeInteger(value.historySize)
+    && (value.latestSeqno === null || isNonNegativeSafeInteger(value.latestSeqno))
+    && isTimestampOrNull(value.latestObservedAt)
+    && (value.ageMs === null || isFiniteNumber(value.ageMs))
+    && isNonNegativeSafeInteger(value.maxAgeMs) && value.maxAgeMs > 0
+    && isNonNegativeSafeInteger(value.gapsDetected)
+    && isNonNegativeSafeInteger(value.skippedMasterchainBlocks)
+    && value.coverage === "retained_window_only";
+}
+function isStonStatus(value: unknown): value is StonStatus {
+  if (!isRecord(value) || typeof value.enabled !== "boolean" || value.mode !== "paper" || value.executionEnabled !== false) return false;
+  if (!value.enabled) return value.observation === null;
+  const observation = value.observation;
+  if (!isRecord(observation) || !["stopped", "running", "stopping"].includes(String(observation.status))
+    || typeof observation.cycleInFlight !== "boolean"
+    || !isNonNegativeSafeInteger(observation.cyclesCompleted)
+    || !isNonNegativeSafeInteger(observation.consecutiveFailures)) return false;
+  const cycle = observation.lastCycle;
+  if (cycle === null) return true;
+  return isRecord(cycle) && ["healthy", "degraded"].includes(String(cycle.status))
+    && (cycle.failureCode === null || STON_FAILURES.has(String(cycle.failureCode)))
+    && (cycle.completedAtMs === null || isFiniteNumber(cycle.completedAtMs))
+    && (cycle.durationMs === null || (isFiniteNumber(cycle.durationMs) && cycle.durationMs >= 0))
+    && (cycle.health === null || isStonHealth(cycle.health));
+}
+function stonHealthLabel(status: StonHealth["status"]): string {
+  const labels: Record<StonHealth["status"], string> = {
+    no_data: "Нет данных", fresh_contiguous: "Свежие, без пропусков", fresh_with_gaps: "Свежие, есть пропуски",
+    stale: "Устарели", invalid_data: "Некорректные данные", unavailable: "Хранилище недоступно",
+  };
+  return labels[status];
+}
+function stonFailureLabel(code: string | null): string {
+  const labels: Record<string, string> = {
+    observation_rejected: "Провайдер или проверка наблюдения отклонили данные",
+    health_check_failed: "Не удалось выполнить проверку здоровья",
+    health_no_data: "История наблюдений пока пуста",
+    health_stale: "Последнее наблюдение устарело",
+    health_gaps: "В истории обнаружены пропуски блоков",
+    health_invalid_data: "Обнаружена некорректная история",
+    health_storage_unavailable: "Хранилище наблюдений недоступно",
+    clock_invalid: "Некорректное системное время",
+  };
+  return code ? labels[code] ?? "Цикл завершился с ошибкой" : "Причина не указана";
+}
 const API = import.meta.env.VITE_API_BASE_URL ?? "";
 
 function fmt(value: number | null): string {
@@ -119,6 +197,8 @@ export default function App() {
   const [dashboard, setDashboard] = useState<Dashboard | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
+  const [stonStatus, setStonStatus] = useState<StonStatus | null>(null);
+  const [stonStatusError, setStonStatusError] = useState("");
 
   useEffect(() => {
     window.Telegram?.WebApp?.ready();
@@ -172,6 +252,40 @@ export default function App() {
     };
   }, []);
 
+  useEffect(() => {
+    let active = true;
+    let timer: number | undefined;
+    let controller: AbortController | undefined;
+    let failures = 0;
+    const schedule = (delayMs: number) => {
+      if (!active) return;
+      if (timer !== undefined) window.clearTimeout(timer);
+      timer = window.setTimeout(() => { void load(); }, delayMs);
+    };
+    const load = async () => {
+      if (!active || controller) return;
+      const requestController = new AbortController();
+      controller = requestController;
+      const timeout = window.setTimeout(() => requestController.abort(), 8_000);
+      try {
+        const response = await fetch(`${API}/api/stonfi-v1/status`, { cache: "no-store", signal: requestController.signal });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const payload: unknown = await response.json();
+        if (!isStonStatus(payload)) throw new Error("Invalid STON.fi status response");
+        if (active) { setStonStatus(payload); setStonStatusError(""); failures = 0; }
+      } catch {
+        if (active) setStonStatusError("Статус наблюдателя временно недоступен");
+        failures = Math.min(failures + 1, 4);
+      } finally {
+        window.clearTimeout(timeout);
+        if (controller === requestController) controller = undefined;
+        if (active) schedule(failures === 0 ? 30_000 : Math.min(5_000 * (2 ** (failures - 1)), 60_000));
+      }
+    };
+    void load();
+    return () => { active = false; if (timer !== undefined) window.clearTimeout(timer); controller?.abort(); };
+  }, []);
+
   return (
     <main className="shell">
       <header className="topbar">
@@ -198,6 +312,37 @@ export default function App() {
           <div><span>Всего</span><b>{dashboard?.dataFreshness.tracked ?? "—"}</b></div>
         </div>
         <p className="muted">Последнее наблюдение: {dashboard?.dataFreshness.newestObservedAt ? new Date(dashboard.dataFreshness.newestObservedAt).toLocaleString() : "нет данных"}. Свежесть пересчитывается при каждом запросе.</p>
+      </section>
+
+      <section className="panel">
+        <div className="panel-head"><div><div className="eyebrow">STON.FI V1 OBSERVER</div><h2>Состояние наблюдателя</h2></div>
+          <span className={`tag ${stonStatus?.enabled && stonStatus.observation?.lastCycle?.status === "healthy" ? "status-good" : stonStatus?.enabled ? "status-warn" : ""}`}>
+            {stonStatus === null ? "ПРОВЕРКА" : !stonStatus.enabled ? "ВЫКЛЮЧЕН" : stonStatus.observation?.status === "running" ? "РАБОТАЕТ" : "ОСТАНОВЛЕН"}
+          </span>
+        </div>
+        {stonStatusError && <p className="notice">{stonStatusError}; основная панель продолжает обновляться.</p>}
+        {stonStatus && !stonStatus.enabled && <p className="muted">Наблюдение STON.fi V1 не включено на сервере. Данные не подменяются демонстрационными значениями.</p>}
+        {stonStatus?.enabled && stonStatus.observation && (
+          <>
+            <div className="pool-stats">
+              <div><span>Циклов завершено</span><b>{stonStatus.observation.cyclesCompleted}</b></div>
+              <div><span>Сбоев подряд</span><b>{stonStatus.observation.consecutiveFailures}</b></div>
+              <div><span>Цикл сейчас</span><b>{stonStatus.observation.cycleInFlight ? "Выполняется" : "Ожидание"}</b></div>
+            </div>
+            {stonStatus.observation.lastCycle?.health ? (
+              <>
+                <p className="muted">Качество истории: <strong>{stonHealthLabel(stonStatus.observation.lastCycle.health.status)}</strong></p>
+                <div className="pool-stats">
+                  <div><span>Наблюдений в окне</span><b>{stonStatus.observation.lastCycle.health.historySize}</b></div>
+                  <div><span>Masterchain seqno</span><b>{stonStatus.observation.lastCycle.health.latestSeqno ?? "—"}</b></div>
+                  <div><span>Пропуски</span><b>{stonStatus.observation.lastCycle.health.skippedMasterchainBlocks}</b></div>
+                </div>
+                <p className="muted">Последнее наблюдение: {stonStatus.observation.lastCycle.health.latestObservedAt ? new Date(stonStatus.observation.lastCycle.health.latestObservedAt).toLocaleString() : "нет данных"}. Окно ограничено сохранённой историей.</p>
+              </>
+            ) : <p className="muted">Проверка качества истории ещё не завершена.</p>}
+            {stonStatus.observation.lastCycle?.status === "degraded" && <p className="warning">{stonFailureLabel(stonStatus.observation.lastCycle.failureCode)}</p>}
+          </>
+        )}
       </section>
 
       <section className="panel">
