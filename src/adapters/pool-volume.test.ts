@@ -82,3 +82,27 @@ test("rejects non-finite volume at the public fee APR calculation boundary", () 
     valuationObservedAt: "2026-12-27T12:59:00Z", maxTimestampSkewMs: 60_000,
   }), /window or amount is invalid/);
 });
+
+
+test("revalidates consensus provenance and timestamps at the fee APR boundary", () => {
+  const volume = assessPoolVolumeConsensus(observations, policy);
+  const base = {
+    poolId: "pool-1", volume, tvlUsd: 1_000_000, lpFeeRate: 0.002,
+    valuationObservedAt: "2026-12-27T12:59:00.000Z", maxTimestampSkewMs: 60_000,
+  };
+  assert.throws(() => estimateFeeAprFromVolume({
+    ...base, volume: { ...volume, sourceCount: 4 },
+  }), /provenance or integrity/);
+  assert.throws(() => estimateFeeAprFromVolume({
+    ...base, volume: { ...volume, sourceIds: ["a", "a", "c"] },
+  }), /provenance or integrity/);
+  assert.throws(() => estimateFeeAprFromVolume({
+    ...base, volume: { ...volume, maxDeviationFraction: Number.NaN },
+  }), /provenance or integrity/);
+  assert.throws(() => estimateFeeAprFromVolume({
+    ...base, volume: { ...volume, windowEnd: "2026-12-27T14:59:00+02:00" },
+  }), /canonical UTC ISO/);
+  assert.throws(() => estimateFeeAprFromVolume({
+    ...base, volume: { ...volume, oldestObservedAt: "2026-12-27T10:00:00.000Z" },
+  }), /observation window or timestamps/);
+});
