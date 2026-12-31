@@ -48,7 +48,7 @@ function validateExecutionBlock(value: unknown, label: string): void {
     || (block.workchain as number) > (2 ** 31) - 1) {
     fail(`${label} execution block workchain is invalid`);
   }
-  if (typeof block.shard !== "string" || !/^-?(?:0|[1-9]\d*)$/.test(block.shard)) {
+  if (typeof block.shard !== "string" || !/^(?:0|-?[1-9]\d*)$/.test(block.shard)) {
     fail(`${label} execution block shard is invalid`);
   }
   const shard = BigInt(block.shard);
