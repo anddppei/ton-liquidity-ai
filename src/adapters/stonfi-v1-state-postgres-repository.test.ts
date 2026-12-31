@@ -87,9 +87,14 @@ class MemoryPgPool implements StonV1SqlPool {
           const rows = this.rows.filter((item) => item.poolAddress === values[0]).sort((a, b) => b.masterchainAnchor.seqno - a.masterchainAnchor.seqno);
           return { rows: rows[0] ? [{ state: rows[0] }] as unknown as T[] : [], rowCount: rows.length ? 1 : 0 };
         }
-        if (sql.startsWith("SELECT diagnostic FROM stonfi_v1_reserve_diagnostics")) {
+        if (sql.startsWith("SELECT diagnostic FROM stonfi_v1_reserve_diagnostics") && sql.includes("event_id = $2")) {
           const item = this.diagnostics.find((row) => row.eventId === values[1] && row.eventId.startsWith(`${String(values[0])}:`));
           return { rows: item ? [{ diagnostic: item }] as unknown as T[] : [], rowCount: item ? 1 : 0 };
+        }
+        if (sql.startsWith("SELECT diagnostic FROM stonfi_v1_reserve_diagnostics")) {
+          const rows = this.diagnostics.filter((row) => row.eventId.startsWith(`${String(values[0])}:`))
+            .sort((a, b) => b.currentSeqno - a.currentSeqno).slice(0, Number(values[1]));
+          return { rows: rows.map((item) => ({ diagnostic: item })) as unknown as T[], rowCount: rows.length };
         }
         if (sql.startsWith("INSERT INTO stonfi_v1_reserve_diagnostics")) {
           const item = JSON.parse(String(values[5])) as StonV1ReserveChangeDiagnostic;
@@ -255,5 +260,23 @@ test("rejects malformed or foreign-pool reserve diagnostic before database acces
   await assert.rejects(repository.recordReserveDiagnostic(invalid), /invalid STON.fi V1 reserve diagnostic/);
   assert.equal(pool.lockAcquisitions, 0);
   assert.equal(pool.diagnostics.length, 0);
+  await repository.close();
+});
+
+test("lists reserve diagnostics newest-first with a bounded validated limit", async () => {
+  const pool = new MemoryPgPool();
+  const repository = new PostgresStonV1StateRepository(pool, { poolAddress: "pool-address" });
+  const diagnostic = (previousSeqno: number): StonV1ReserveChangeDiagnostic => ({
+    eventId: `pool-address:${previousSeqno}:${previousSeqno + 1}`,
+    status: "within_threshold", thresholdBps: 100, previousSeqno, currentSeqno: previousSeqno + 1,
+    elapsedMs: 1000, reserve0DeltaRaw: "1", reserve1DeltaRaw: "-1",
+    reserve0ChangeBps: 1, reserve1ChangeBps: 1, tradingAction: "none",
+  });
+  await repository.recordReserveDiagnostic(diagnostic(10));
+  await repository.recordReserveDiagnostic(diagnostic(11));
+  assert.deepEqual((await repository.listReserveDiagnostics(1)).map((item) => item.currentSeqno), [12]);
+  assert.deepEqual((await repository.listReserveDiagnostics()).map((item) => item.currentSeqno), [12, 11]);
+  await assert.rejects(repository.listReserveDiagnostics(0), /limit must be an integer/);
+  await assert.rejects(repository.listReserveDiagnostics(1001), /limit must be an integer/);
   await repository.close();
 });
