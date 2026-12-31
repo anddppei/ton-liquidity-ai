@@ -141,7 +141,8 @@ test("rejects forged provider groups even when the source ID is trusted", () => 
   assert.throws(() => assessPoolVolumeConsensus(observations.map((item, index) => index === 1 ? { ...item, providerGroup: "attacker-controlled-group" } : item), policy), /not trusted/);
 });
 
-\ntest("rejects forged provider groups at the public fee APR boundary", () => {
+
+test("rejects forged provider groups at the public fee APR boundary", () => {
   const volume = assessPoolVolumeConsensus(observations, policy);
   assert.throws(() => estimateFeeAprFromVolume({
     poolId: "pool-1", trustedSources: policy.trustedSources,
