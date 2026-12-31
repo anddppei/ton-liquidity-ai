@@ -7,7 +7,8 @@ export type StonV1ObservationHealthStatus =
   | "fresh_contiguous"
   | "fresh_with_gaps"
   | "stale"
-  | "invalid_data";
+  | "invalid_data"
+  | "unavailable";
 
 function strictObservationTime(value: string): number | undefined {
   const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?(Z|([+-])(\d{2}):(\d{2}))$/.exec(value);
@@ -89,7 +90,7 @@ export async function assessStonV1ObservationHealth(input: {
       historySize: 0,
       maxAgeMs: input.maxAgeMs,
       coverage: "retained_window_only",
-      status: "invalid_data",
+      status: "unavailable",
       latestSeqno: null,
       latestObservedAt: null,
       ageMs: null,
