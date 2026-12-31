@@ -38,6 +38,30 @@ function canonicalHash(value: string, name: string): string {
   return bytes.toString("hex");
 }
 
+function validateExecutionBlock(value: unknown, label: string): void {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    fail(`${label} execution block is not an object`);
+  }
+  const block = value as Record<string, unknown>;
+  if (!Number.isSafeInteger(block.workchain)
+    || (block.workchain as number) < -(2 ** 31)
+    || (block.workchain as number) > (2 ** 31) - 1) {
+    fail(`${label} execution block workchain is invalid`);
+  }
+  if (typeof block.shard !== "string" || !/^-?(?:0|[1-9]\\d*)$/.test(block.shard)) {
+    fail(`${label} execution block shard is invalid`);
+  }
+  const shard = BigInt(block.shard);
+  if (shard < -(1n << 63n) || shard > (1n << 63n) - 1n) {
+    fail(`${label} execution block shard is outside the signed 64-bit range`);
+  }
+  if (!Number.isSafeInteger(block.seqno) || (block.seqno as number) < 0) {
+    fail(`${label} execution block seqno is invalid`);
+  }
+  canonicalHash(block.rootHash as string, `${label} execution block root hash`);
+  canonicalHash(block.fileHash as string, `${label} execution block file hash`);
+}
+
 const MAX_RAW_AMOUNT = (1n << 256n) - 1n;
 
 function parseAtomic(value: string, name: string, allowZero: boolean): bigint {
@@ -149,6 +173,9 @@ export function validateStonV1StateSnapshot(
     fail(`${label} masterchain seqno is invalid`);
   }
   canonicalHash(anchor.rootHash, `${label} masterchain root hash`);
+  if (state.executionBlock !== undefined) {
+    validateExecutionBlock(state.executionBlock, label);
+  }
   atomic(state.reserve0Raw, `${label} reserve0Raw`);
   atomic(state.reserve1Raw, `${label} reserve1Raw`);
 }
