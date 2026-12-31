@@ -106,8 +106,9 @@ export function assessPoolVolumeConsensus(
     }
     let url: URL;
     try { url = new URL(item.source); } catch { throw new RangeError("Volume source must be HTTPS"); }
-    if (url.protocol !== "https:" || url.username || url.password) {
-      throw new RangeError("Volume source must be HTTPS without embedded credentials");
+    if (url.protocol !== "https:" || !url.hostname
+      || url.username || url.password || url.search || url.hash) {
+      throw new RangeError("Volume source must be HTTPS without credentials, query, or fragment");
     }
     const start = parseTime(item.windowStart, "Volume windowStart");
     const end = parseTime(item.windowEnd, "Volume windowEnd");
