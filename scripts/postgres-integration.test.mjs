@@ -69,8 +69,6 @@ test("PostgreSQL adapter integration: locking, idempotency, rollback and restart
   const schema = await readFile(new URL("../docs/postgres-stonfi-v1-state-schema.sql", import.meta.url), "utf8");
   const first = new PostgresStonV1StateRepository(pool, { poolAddress, historyLimit: 2 });
   const second = new PostgresStonV1StateRepository(pool, { poolAddress, historyLimit: 2 });
-  const formerObserver = new PostgresStonV1StateRepository(pool, { poolAddress, historyLimit: 2, fencingToken: "11" });
-  const currentObserver = new PostgresStonV1StateRepository(pool, { poolAddress, historyLimit: 2, fencingToken: "12" });
   let formerLock;
   let currentLock;
   const triggerName = "stonfi_v1_test_reject_head";
@@ -186,7 +184,7 @@ test("PostgreSQL adapter integration: locking, idempotency, rollback and restart
     await pool.query(`DROP FUNCTION IF EXISTS ${functionName}()`).catch(() => undefined);
     await currentLock?.release().catch(() => undefined);
     await formerLock?.release().catch(() => undefined);
-    await Promise.all([first.close(), second.close(), formerObserver.close(), currentObserver.close()]);
+    await Promise.all([first.close(), second.close()]);
     await pool.query("DELETE FROM stonfi_v1_observer_fences WHERE pool_address = $1", [poolAddress]).catch(() => undefined);
     await pool.query("DELETE FROM stonfi_v1_state_heads WHERE pool_address = $1", [poolAddress]).catch(() => undefined);
     await pool.query("DELETE FROM stonfi_v1_state_history WHERE pool_address = $1", [poolAddress]).catch(() => undefined);
