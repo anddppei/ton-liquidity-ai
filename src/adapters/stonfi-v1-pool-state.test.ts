@@ -65,6 +65,19 @@ test("rejects malformed masterchain root hashes before requesting pool data", as
     assert.equal(poolReads, 0);
   }
 });
+test("compares equivalent hex and base64 masterchain roots canonically", async () => {
+  const rootHashHex = "ab".repeat(32);
+  const rootHashBase64 = Buffer.from(rootHashHex, "hex").toString("base64");
+  const provider = makeProvider({
+    getMasterchainAnchor: async () => ({ seqno: 42, rootHash: rootHashHex.toUpperCase() }),
+    getPoolData: async (_pool, seqno) => ({
+      anchor: { seqno, rootHash: rootHashBase64 },
+      value: { ...value },
+    }),
+  });
+  const result = await readStonV1PoolState({ provider, poolAddress: "pool-address" });
+  assert.equal(result.masterchainAnchor.rootHash, rootHashHex);
+});
 test("blocks pool-state reads from a different masterchain anchor", async () => {
   const provider = makeProvider({
     getPoolData: async () => ({ anchor: { ...anchor, seqno: 43 }, value: { ...value } }),
