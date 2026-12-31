@@ -59,7 +59,7 @@ function parseBlockId(value: unknown): StonV1ExecutionBlock {
     || (block.workchain as number) < -(2 ** 31)
     || (block.workchain as number) > (2 ** 31) - 1
     || typeof block.shard !== "string"
-    || !/^-?(?:0|[1-9]\d*)$/.test(block.shard)
+    || !/^(?:0|-?[1-9]\d*)$/.test(block.shard)
     || !Number.isSafeInteger(block.seqno)
     || (block.seqno as number) < 0) {
     throw new Error("TON Center execution block identifier is malformed");
