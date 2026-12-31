@@ -11,6 +11,7 @@ import { assessServerReadiness } from "./server/readiness.js";
 import { initializePersistence, type ClosablePgPoolLike } from "./server/persistence.js";
 import { listenWithCleanup } from "./server/lifecycle.js";
 import { startupFailureCode } from "./server/startup-diagnostics.js";
+import { initializeStonV1ObservationRuntime } from "./server/stonfi-v1-runtime.js";
 
 const port = Number(process.env.PORT ?? 8787);
 if (!Number.isInteger(port) || port < 1 || port > 65_535) throw new Error("PORT must be an integer between 1 and 65535");
@@ -62,6 +63,23 @@ async function startServer(): Promise<void> {
     databaseUrl: process.env.DATABASE_URL,
     createPool: createPgPool,
   });
+  let stonV1Runtime: Awaited<ReturnType<typeof initializeStonV1ObservationRuntime>>;
+  try {
+    stonV1Runtime = await initializeStonV1ObservationRuntime({
+      env: process.env,
+      ...(persistence.stonV1SqlPool ? { pool: persistence.stonV1SqlPool } : {}),
+    });
+  } catch (error) {
+    await persistence.close().catch(() => undefined);
+    throw error;
+  }
+  const closeResources = async (): Promise<void> => {
+    try {
+      await stonV1Runtime?.close();
+    } finally {
+      await persistence.close();
+    }
+  };
   const readiness = assessServerReadiness(process.env.NODE_ENV, persistence.status);
   const MAX_SNAPSHOTS = 2_000;
   const allowedOrigins = (process.env.CORS_ORIGIN ?? "").split(",").map((origin) => origin.trim()).filter(Boolean);
@@ -101,6 +119,14 @@ async function startServer(): Promise<void> {
           reason: ready ? undefined : !databaseHealthy
             ? "Database connectivity check failed"
             : "Production readiness requires durable database-backed snapshot and paper-ledger storage",
+        });
+      }
+      if (req.method === "GET" && url.pathname === "/api/stonfi-v1/status") {
+        return send(res, 200, {
+          enabled: stonV1Runtime !== null,
+          mode: "paper",
+          executionEnabled: false,
+          observation: stonV1Runtime?.supervisor.diagnostics ?? null,
         });
       }
       if (req.method === "GET" && url.pathname === "/api/dashboard") {
@@ -147,7 +173,7 @@ async function startServer(): Promise<void> {
     shuttingDown = true;
     console.log(`Received ${signal}; closing HTTP server and persistence pool`);
     server.close((error) => {
-      void persistence.close().then(() => {
+      void closeResources().then(() => {
         if (error) {
           console.error("HTTP server shutdown failed");
           process.exitCode = 1;
@@ -162,7 +188,7 @@ async function startServer(): Promise<void> {
   process.once("SIGTERM", () => shutdown("SIGTERM"));
 
   try {
-    await listenWithCleanup(server, port, () => persistence.close());
+    await listenWithCleanup(server, port, closeResources);
     console.log(`TON Liquidity AI API listening on :${port} (paper mode; execution disabled; persistence=${persistence.status.kind})`);
   } catch {
     console.error("TON Liquidity AI API failed to bind its HTTP listener");
