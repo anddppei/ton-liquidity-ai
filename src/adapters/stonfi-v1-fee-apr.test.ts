@@ -30,6 +30,7 @@ const valuation = {
 const volume = {
   status: "ready", poolId: "canonical-pool-1", dex: "stonfi", volume24hUsd: 100_000,
   sourceCount: 3, sourceIds: ["a", "b", "c"],
+  sources: [{ sourceId: "a", providerGroup: "group-a" }, { sourceId: "b", providerGroup: "group-b" }, { sourceId: "c", providerGroup: "group-c" }],
   windowStart: "2026-12-26T12:59:00.000Z", windowEnd: observedAt,
   oldestObservedAt: observedAt, newestObservedAt: observedAt, maxDeviationFraction: 0.01,
 } satisfies PoolVolumeConsensus;
@@ -144,6 +145,11 @@ test("rejects stale or future-dated volume observations and non-canonical timest
   assert.throws(() => estimateStonV1FeeApr({
     ...base, maxTimestampSkewMs: -1,
   }), /maxTimestampSkewMs must be a non-negative safe integer/);
+});
+
+test("rejects forged or correlated source provenance before annualization", () => {
+  assert.throws(() => estimateStonV1FeeApr({ poolId: "canonical-pool-1", pool, valuation, volume: { ...volume, sources: volume.sources.map((source, index) => index === 2 ? { ...source, providerGroup: "group-a" } : source) }, maxTimestampSkewMs: 1_000 }), /internally consistent/);
+  assert.throws(() => estimateStonV1FeeApr({ poolId: "canonical-pool-1", pool, valuation, volume: { ...volume, sources: volume.sources.map((source, index) => index === 1 ? { ...source, sourceId: "forged" } : source) }, maxTimestampSkewMs: 1_000 }), /internally consistent/);
 });
 
 test("rejects internally inconsistent volume consensus before annualization", () => {
