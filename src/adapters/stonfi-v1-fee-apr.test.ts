@@ -1,9 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { estimateStonV1FeeApr } from "./stonfi-v1-fee-apr.js";
+import { estimateStonV1FeeApr as calculateStonV1FeeApr } from "./stonfi-v1-fee-apr.js";
 import type { StonV1VerifiedPoolState } from "./stonfi-v1-pool-state.js";
 import type { StonV1PoolUsdValuation } from "./stonfi-v1-valuation.js";
-import type { PoolVolumeConsensus } from "./pool-volume.js";
+import type { PoolVolumeConsensus, TrustedPoolVolumeSource } from "./pool-volume.js";
+
+const trustedSources: TrustedPoolVolumeSource[] = [{ sourceId: "a", providerGroup: "group-a" }, { sourceId: "b", providerGroup: "group-b" }, { sourceId: "c", providerGroup: "group-c" }];
+function estimateStonV1FeeApr(input: Omit<Parameters<typeof calculateStonV1FeeApr>[0], "trustedSources"> & { trustedSources?: readonly TrustedPoolVolumeSource[] }) {
+  return calculateStonV1FeeApr({ ...input, trustedSources: input.trustedSources ?? trustedSources });
+}
 
 const observedAt = "2026-12-27T12:59:00.000Z";
 const pool = {
@@ -28,7 +33,7 @@ const valuation = {
   valuationMethod: "verified-v1-reserves-times-independent-median-prices",
 } satisfies StonV1PoolUsdValuation;
 const volume = {
-  status: "ready", poolId: "canonical-pool-1", trustedSources: [{ sourceId: "a", providerGroup: "group-a" }, { sourceId: "b", providerGroup: "group-b" }, { sourceId: "c", providerGroup: "group-c" }], dex: "stonfi", volume24hUsd: 100_000,
+  status: "ready", poolId: "canonical-pool-1", dex: "stonfi", volume24hUsd: 100_000,
   sourceCount: 3, sourceIds: ["a", "b", "c"],
   sources: [{ sourceId: "a", providerGroup: "group-a" }, { sourceId: "b", providerGroup: "group-b" }, { sourceId: "c", providerGroup: "group-c" }],
   windowStart: "2026-12-26T12:59:00.000Z", windowEnd: observedAt,
