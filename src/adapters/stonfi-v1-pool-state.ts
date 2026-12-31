@@ -56,7 +56,7 @@ function canonicalProviderSource(value: string): string {
     || url.search || url.hash) {
     throw new RangeError("Provider source must be HTTPS without credentials, query, or fragment");
   }
-  return url.toString().replace(/\\/+$/, "");
+  return url.toString().replace(/\/+$/, "");
 }
 
 function canonicalMasterchainRootHash(value: string): string {
