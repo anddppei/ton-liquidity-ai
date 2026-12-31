@@ -239,7 +239,7 @@ export function estimateFeeAprFromVolume(input: {
     }
   }
   if (volumeEnd <= volumeStart || Math.abs((volumeEnd - volumeStart) - 86_400_000) > 60_000
-    || oldestObserved > newestObserved || newestObserved > valuationTime + input.maxTimestampSkewMs
+    || oldestObserved > newestObserved || newestObserved > volumeEnd + input.maxTimestampSkewMs
     || oldestObserved < volumeEnd - 60_000 || newestObserved < volumeEnd - 60_000) {
     throw new Error("Volume consensus observation window or timestamps are invalid");
   }
