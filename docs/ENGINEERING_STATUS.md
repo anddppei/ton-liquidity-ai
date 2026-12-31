@@ -407,3 +407,11 @@ Regression tests assert that a synthetic PostgreSQL URL and API-key-like value c
 CI run `52896611019` passed both `verify` and `postgres-integration`: typecheck, complete test suite, backup verifier/retention, backend and Mini App builds, PostgreSQL integration, and backup/restore verification.
 
 Scope note: this change closes the raw startup-exception logging path. It is not a claim that every external deployment log sink, hosting platform log, or third-party dependency is globally scrubbed.
+
+### Observation-health provider URL validation parity
+
+The retained-window health assessor now rejects provider source URLs containing query strings or fragments, in addition to requiring HTTPS and rejecting embedded credentials. This aligns its independent source check with the canonical persisted-state validator and prevents health reports from treating credential-bearing URLs as safe.
+
+Regression tests cover an API-key query parameter and a credential-like URL fragment. CI run `52896893785` passed both `verify` and `postgres-integration`: typecheck, complete tests, backup verification/retention, backend and Mini App builds, PostgreSQL integration, and backup/restore verification.
+
+This is defense-in-depth for health classification; it does not replace canonical validation at provider ingestion or prove provider responses cryptographically.
