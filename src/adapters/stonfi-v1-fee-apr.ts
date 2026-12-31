@@ -1,5 +1,5 @@
-import type { FeeAprScreening, PoolVolumeConsensus } from "./pool-volume.js";
-import { estimateFeeAprFromVolume } from "./pool-volume.js";
+import type { FeeAprScreening, PoolVolumeConsensus, TrustedPoolVolumeSource } from "./pool-volume.js";
+import { assertTrustedPoolVolumeProvenance, estimateFeeAprFromVolume } from "./pool-volume.js";
 import type { StonV1VerifiedPoolState } from "./stonfi-v1-pool-state.js";
 import type { StonV1PoolUsdValuation } from "./stonfi-v1-valuation.js";
 
@@ -52,6 +52,7 @@ export function estimateStonV1FeeApr(input: {
   pool: StonV1VerifiedPoolState;
   valuation: StonV1PoolUsdValuation;
   volume: PoolVolumeConsensus;
+  trustedSources: readonly TrustedPoolVolumeSource[];
   maxTimestampSkewMs: number;
 }): FeeAprScreening {
   const { pool, valuation, volume } = input;
@@ -110,6 +111,7 @@ export function estimateStonV1FeeApr(input: {
     || volume.sources.map((source) => source.sourceId).sort().join("\\0") !== [...volume.sourceIds].sort().join("\\0")) {
     throw new Error("Volume consensus must be internally consistent for the exact STON.fi pool ID");
   }
+  assertTrustedPoolVolumeProvenance(volume, input.trustedSources);
   const volumeStartMs = Date.parse(volume.windowStart);
   const volumeEndMs = Date.parse(volume.windowEnd);
   const oldestVolumeObservationMs = Date.parse(volume.oldestObservedAt);
@@ -145,6 +147,7 @@ export function estimateStonV1FeeApr(input: {
   return estimateFeeAprFromVolume({
     poolId: input.poolId,
     volume,
+    trustedSources: input.trustedSources,
     tvlUsd: valuation.tvlUsd,
     lpFeeRate: pool.lpFeeRate,
     valuationObservedAt: valuation.observedAt,
