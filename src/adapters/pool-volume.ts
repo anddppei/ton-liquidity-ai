@@ -262,6 +262,7 @@ export interface FeeAprScreening {
 export function estimateFeeAprFromVolume(input: {
   poolId: string;
   volume: PoolVolumeConsensus;
+  trustedSources: readonly TrustedPoolVolumeSource[];
   tvlUsd: number;
   lpFeeRate: number;
   valuationObservedAt: string;
