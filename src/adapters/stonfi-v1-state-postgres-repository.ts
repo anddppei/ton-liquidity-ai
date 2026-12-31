@@ -27,6 +27,8 @@ export interface PostgresStonV1StateRepositoryOptions {
   historyLimit?: number;
   /** Monotonic observer ownership token issued while holding the session advisory lock. */
   fencingToken?: string;
+  /** Reject construction without a fencing token for production observer instances. */
+  requireFencingToken?: boolean;
 }
 
 function cloneState(state: StonV1VerifiedPoolState): StonV1VerifiedPoolState {
@@ -100,6 +102,9 @@ export class PostgresStonV1StateRepository implements StonV1StateRepository {
       && (!/^[1-9][0-9]*$/.test(options.fencingToken)
         || BigInt(options.fencingToken) > 9_223_372_036_854_775_807n)) {
       throw new RangeError("fencingToken must be a positive PostgreSQL bigint string");
+    }
+    if (options.requireFencingToken === true && options.fencingToken === undefined) {
+      throw new Error("STON.fi V1 observer repository requires a fencing token");
     }
     this.fencingToken = options.fencingToken;
   }
