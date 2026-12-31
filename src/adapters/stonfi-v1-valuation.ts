@@ -29,7 +29,8 @@ function verifyPriceConsensus(price: TokenUsdPriceConsensus, label: string): voi
   }
   if (!Number.isSafeInteger(price.sourceCount) || price.sourceCount < 2
     || !Array.isArray(price.sourceIds) || price.sourceIds.length !== price.sourceCount
-    || price.sourceIds.some((id) => typeof id !== "string" || id.length === 0)
+    || price.sourceIds.some((id) => typeof id !== "string" || !id.trim()
+      || id.trim() !== id || /[\\u0000-\\u001f\\u007f]/.test(id))
     || new Set(price.sourceIds).size !== price.sourceIds.length) {
     throw new Error(`${label} price consensus source accounting is inconsistent`);
   }
@@ -39,7 +40,10 @@ function verifyPriceConsensus(price: TokenUsdPriceConsensus, label: string): voi
   }
   const oldest = Date.parse(price.oldestObservedAt);
   const newest = Date.parse(price.newestObservedAt);
-  if (!Number.isFinite(oldest) || !Number.isFinite(newest) || oldest > newest) {
+  if (!Number.isFinite(oldest) || !Number.isFinite(newest)
+    || new Date(oldest).toISOString() !== price.oldestObservedAt
+    || new Date(newest).toISOString() !== price.newestObservedAt
+    || oldest > newest) {
     throw new Error(`${label} price consensus observation window is invalid`);
   }
 }
