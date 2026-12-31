@@ -88,7 +88,7 @@ class MemoryPgPool implements StonV1SqlPool {
           return { rows: rows[0] ? [{ state: rows[0] }] as unknown as T[] : [], rowCount: rows.length ? 1 : 0 };
         }
         if (sql.startsWith("SELECT diagnostic FROM stonfi_v1_reserve_diagnostics")) {
-          const item = this.diagnostics.find((row) => row.eventId === values[1] && this.rows.some((state) => state.poolAddress === values[0]));
+          const item = this.diagnostics.find((row) => row.eventId === values[1] && row.eventId.startsWith(`${String(values[0])}:`));
           return { rows: item ? [{ diagnostic: item }] as unknown as T[] : [], rowCount: item ? 1 : 0 };
         }
         if (sql.startsWith("INSERT INTO stonfi_v1_reserve_diagnostics")) {
