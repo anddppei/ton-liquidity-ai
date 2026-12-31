@@ -469,3 +469,9 @@ These tests validate the standalone diagnostic only. They do not establish token
 Added `diagnoseStonV1ReserveChangeWindow()` to evaluate each adjacent pair in an oldest-first retained observation window. It returns one deterministic diagnostic identity per pool/masterchain-seqno pair, transition counts, and an explicit `tradingAuthorized: false`. Duplicate or regressed observations are rejected by the existing snapshot/transition validators before any event is emitted. Empty and single-observation windows produce no transitions; threshold input is still validated.
 
 The event identity is a deduplication key only, not a TON finality proof or a globally durable event ledger. The function is a pure analysis primitive and is not yet wired to ingestion, PostgreSQL event persistence, dashboard notifications, or strategy decisions.
+
+### Observation-cycle reserve diagnostics
+
+`observeStonV1PoolOnce()` can now optionally compute a reserve-change diagnostic after the repository confirms a committed forward transition. The caller must explicitly supply `reserveChangeThresholdBps` (1–10,000); when omitted, no reserve alert is computed. The diagnostic is emitted only when the pre-read repository head matches the transition's committed previous seqno. Exact retries and stale pre-read heads return no diagnostic, avoiding duplicate or incorrectly attributed events.
+
+Invalid thresholds fail before provider reads or persistence. Diagnostic results remain part of the one-cycle return value only: they are not yet durably stored or delivered as notifications, and `tradingAction` remains `none`. This integration does not turn reserve changes into data-integrity failures or trading signals.
