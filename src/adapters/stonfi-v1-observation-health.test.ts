@@ -186,3 +186,42 @@ test("rejects malformed or credential-bearing provider source URLs", async () =>
     assert.equal(result.status, "invalid_data");
   }
 });
+
+
+test("rejects retained observations whose wallet reconciliation was corrupted", async () => {
+  const corrupted = state(100, "2026-12-27T13:00:55.000Z");
+  corrupted.token0WalletAudit.balanceRaw = "999";
+  const result = await assessStonV1ObservationHealth({
+    repository: repository([corrupted]),
+    nowMs,
+    maxAgeMs: 30_000,
+  });
+  assert.equal(result.status, "invalid_data");
+});
+
+test("rejects token master or wallet identity changes inside retained history", async () => {
+  const changedMaster = state(101, "2026-12-27T13:00:56.000Z");
+  changedMaster.token1WalletAudit.jettonMasterAddress = "different-master";
+  const masterResult = await assessStonV1ObservationHealth({
+    repository: repository([
+      state(100, "2026-12-27T13:00:55.000Z"),
+      changedMaster,
+    ]),
+    nowMs,
+    maxAgeMs: 30_000,
+  });
+  assert.equal(masterResult.status, "invalid_data");
+
+  const changedWallet = state(101, "2026-12-27T13:00:56.000Z");
+  changedWallet.token0WalletAddress = "different-wallet";
+  changedWallet.token0WalletAudit.walletAddress = "different-wallet";
+  const walletResult = await assessStonV1ObservationHealth({
+    repository: repository([
+      state(100, "2026-12-27T13:00:55.000Z"),
+      changedWallet,
+    ]),
+    nowMs,
+    maxAgeMs: 30_000,
+  });
+  assert.equal(walletResult.status, "invalid_data");
+});
