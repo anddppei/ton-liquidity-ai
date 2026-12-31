@@ -366,3 +366,10 @@ The TON Center read provider now rejects a second masterchain anchor that report
 This is a local consistency guard, not a cryptographic proof of TON finality or fork resolution. The provider still trusts TON Center's API response and its block metadata; independent proof verification remains unimplemented.
 The TON Center provider's existing per-request timeout is now also covered by a regression test that simulates a stalled fetch, verifies the AbortSignal fires at the configured 100 ms deadline, and checks the stable timeout error. This validates request-level cancellation in the concrete provider; it does not add a separate supervisor-wide deadline for arbitrary injected adapters.
 
+### TON Center response-body deadline regression coverage
+
+Extended the TON Center timeout regression coverage to the response-body phase: the mocked provider now returns HTTP headers immediately but leaves the response stream open, and the test verifies that the configured request deadline aborts the body read and surfaces the stable timeout error. This protects against a class of stalled responses that a fetch-only timeout test would not fully characterize.
+
+CI run `52893625696` for commit `e8944eee4a17307a4d566e2db69beb586e783003` passed both `verify` and `postgres-integration`. The passing run includes typecheck, project tests, backup verifier and retention tests, backend and Mini App builds, and PostgreSQL integration/backup-restore checks. This is automated CI evidence only; it does not establish a production TON Center connectivity guarantee or live deployment readiness.
+
+Observation collection remains process-local at the scheduler layer. PostgreSQL advisory locking serializes and validates persisted state writes across processes, and exact replay at an already committed seqno is idempotent, but multiple replicas can still perform duplicate upstream reads. A distributed scheduler lease has not been introduced; it requires explicit lease expiry, ownership, crash recovery, and contention tests before it can safely be treated as replica coordination.
