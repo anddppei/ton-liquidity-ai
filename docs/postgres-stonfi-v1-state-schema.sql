@@ -56,3 +56,33 @@ CREATE TABLE IF NOT EXISTS stonfi_v1_state_heads (
 --
 -- This stores provider-reported claims. It does not authenticate RPC providers,
 -- prove TON state, establish masterchain finality, or handle reorg ancestry.
+
+
+-- Idempotent advisory reserve-change diagnostics. These records are independent
+-- of bounded state-history retention and therefore survive observation pruning.
+CREATE TABLE IF NOT EXISTS stonfi_v1_reserve_diagnostics (
+  pool_address text NOT NULL CHECK (length(pool_address) BETWEEN 1 AND 256),
+  event_id text NOT NULL CHECK (length(event_id) BETWEEN 1 AND 512),
+  previous_seqno bigint NOT NULL CHECK (previous_seqno >= 0),
+  current_seqno bigint NOT NULL CHECK (current_seqno > previous_seqno),
+  recorded_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  status text NOT NULL CHECK (status IN ('within_threshold', 'threshold_exceeded')),
+  diagnostic jsonb NOT NULL CHECK (jsonb_typeof(diagnostic) = 'object'),
+  CONSTRAINT stonfi_v1_reserve_diagnostics_pk PRIMARY KEY (pool_address, event_id),
+  CONSTRAINT stonfi_v1_reserve_diagnostics_transition_uq UNIQUE (pool_address, previous_seqno, current_seqno),
+  CONSTRAINT stonfi_v1_reserve_diagnostics_payload_identity CHECK ((
+    diagnostic ->> 'eventId' = event_id
+    AND (diagnostic ->> 'previousSeqno')::bigint = previous_seqno
+    AND (diagnostic ->> 'currentSeqno')::bigint = current_seqno
+    AND diagnostic ->> 'status' = status
+    AND diagnostic ->> 'tradingAction' = 'none'
+  ) IS TRUE)
+);
+
+CREATE INDEX IF NOT EXISTS stonfi_v1_reserve_diagnostics_recent_idx
+  ON stonfi_v1_reserve_diagnostics (pool_address, current_seqno DESC);
+
+-- Runtime role may SELECT/INSERT diagnostics; do not grant UPDATE/DELETE.
+-- Diagnostics are advisory and separate from state append transactions. If a
+-- process exits after state COMMIT but before diagnostic COMMIT, replay the
+-- retained state window to backfill missing event IDs idempotently.
