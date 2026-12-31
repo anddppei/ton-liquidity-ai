@@ -10,7 +10,7 @@ export interface StonV1ObservationCycle {
   observation: StonV1ObservationResult | null;
   health: StonV1ObservationHealth | null;
   status: "healthy" | "degraded";
-  failureCode: "observation_rejected" | "health_check_failed" | "clock_invalid" | null;
+  failureCode: "observation_rejected" | "health_check_failed" | "health_no_data" | "health_stale" | "health_gaps" | "health_invalid_data" | "health_storage_unavailable" | "clock_invalid" | null;
 }
 
 export interface StonV1ObservationSupervisorDiagnostics {
@@ -142,7 +142,14 @@ export class StonV1ObservationSupervisor {
           failureCode ??= "clock_invalid";
         } else {
           health = await this.readHealth(healthNow);
-          if (health.status !== "fresh_contiguous") failureCode ??= "health_check_failed";
+          const healthFailure: Partial<Record<StonV1ObservationHealth["status"], StonV1ObservationCycle["failureCode"]>> = {
+            no_data: "health_no_data",
+            fresh_with_gaps: "health_gaps",
+            stale: "health_stale",
+            invalid_data: "health_invalid_data",
+            unavailable: "health_storage_unavailable",
+          };
+          failureCode ??= healthFailure[health.status] ?? null;
         }
       } catch {
         failureCode ??= "health_check_failed";
