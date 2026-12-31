@@ -6,6 +6,7 @@ import { PostgresSnapshotAcceptanceStore, type PgPoolLike } from "../adapters/po
 import { InMemorySnapshotStore, type SnapshotAcceptanceStore } from "./snapshot-store.js";
 import type { PersistenceStatus } from "./readiness.js";
 import type { PoolSnapshot } from "../domain/types.js";
+import type { StonV1SqlPool } from "../adapters/stonfi-v1-state-postgres-repository.js";
 
 export interface ClosablePgPoolLike extends PgPoolLike {
   end(): Promise<void>;
@@ -15,6 +16,8 @@ export interface PersistenceRuntime {
   snapshots: SnapshotAcceptanceStore;
   ledger: PaperLedger;
   status: PersistenceStatus;
+  /** Shared PostgreSQL connection pool for optional STON.fi observation runtime. */
+  stonV1SqlPool?: StonV1SqlPool;
   countSnapshots(): Promise<number>;
   listSnapshots(): Promise<PoolSnapshot[]>;
   checkHealth(): Promise<void>;
@@ -59,6 +62,18 @@ export async function initializePersistence(options: PersistenceOptions): Promis
       snapshots,
       ledger: new PostgresPaperLedger(pool),
       status: { kind: "postgres", durable: true, restartSafe: true },
+      stonV1SqlPool: {
+        connect: async () => {
+          const client = await pool.connect();
+          return {
+            query: async <Row extends Record<string, unknown> = Record<string, unknown>>(sql: string, values?: unknown[]) => {
+              const result = await client.query<Row>(sql, values);
+              return { rows: result.rows, rowCount: result.rowCount ?? null };
+            },
+            release: (error?: Error) => client.release(error),
+          };
+        },
+      },
       countSnapshots: () => snapshots.countPools(),
       listSnapshots: () => snapshots.listLatest(),
       // Recheck both connectivity and schema compatibility on every readiness probe.
