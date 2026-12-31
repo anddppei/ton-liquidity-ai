@@ -1,0 +1,137 @@
+import { createTonCenterStonV1ReadProvider } from "../adapters/toncenter-stonfi-v1-provider.js";
+import { assessStonV1ObservationHealth } from "../adapters/stonfi-v1-observation-health.js";
+import { observeStonV1PoolOnce } from "../adapters/stonfi-v1-observation-loop.js";
+import { PostgresStonV1StateRepository, type StonV1SqlPool } from "../adapters/stonfi-v1-state-postgres-repository.js";
+import { StonV1ObservationSupervisor } from "../adapters/stonfi-v1-observation-supervisor.js";
+
+export interface StonV1RuntimeConfig {
+  enabled: true;
+  poolAddress: string;
+  token0Master: string;
+  token1Master: string;
+  intervalMs: number;
+  maxAgeMs: number;
+  historyLimit: number;
+  reserveChangeThresholdBps?: number;
+  tonCenterBaseUrl?: string;
+  tonCenterApiKey?: string;
+}
+
+export type StonV1RuntimeEnvironment = Record<string, string | undefined>;
+
+function boundedInteger(value: string | undefined, fallback: number, name: string, min: number, max: number): number {
+  if (value === undefined || value === "") return fallback;
+  if (!/^[1-9][0-9]*$/.test(value)) throw new RangeError(`${name} must be a positive integer`);
+  const parsed = Number(value);
+  if (!Number.isSafeInteger(parsed) || parsed < min || parsed > max) {
+    throw new RangeError(`${name} must be between ${min} and ${max}`);
+  }
+  return parsed;
+}
+
+/** Feature is opt-in. Partial or malformed configuration never silently enables ingestion. */
+export function readStonV1RuntimeConfig(env: StonV1RuntimeEnvironment): StonV1RuntimeConfig | null {
+  const enabled = env.STONFI_V1_ENABLED;
+  if (enabled === undefined || enabled === "false") return null;
+  if (enabled !== "true") throw new RangeError("STONFI_V1_ENABLED must be true or false");
+
+  const poolAddress = env.STONFI_V1_POOL_ADDRESS?.trim();
+  const token0Master = env.STONFI_V1_TOKEN0_MASTER?.trim();
+  const token1Master = env.STONFI_V1_TOKEN1_MASTER?.trim();
+  if (!poolAddress || !token0Master || !token1Master) {
+    throw new RangeError("STON.fi V1 requires pool address and both ordered token master addresses");
+  }
+  if (poolAddress.length > 256 || token0Master.length > 256 || token1Master.length > 256) {
+    throw new RangeError("STON.fi V1 configured addresses exceed the supported length");
+  }
+  if (token0Master === token1Master) throw new RangeError("STON.fi V1 token master addresses must be distinct");
+  const tonCenterApiKey = env.TONCENTER_API_KEY;
+  if (tonCenterApiKey !== undefined && tonCenterApiKey.trim() === "") {
+    throw new RangeError("TONCENTER_API_KEY must not be empty when provided");
+  }
+  return {
+    enabled: true,
+    poolAddress,
+    token0Master,
+    token1Master,
+    intervalMs: boundedInteger(env.STONFI_V1_POLL_INTERVAL_MS, 30_000, "STONFI_V1_POLL_INTERVAL_MS", 1_000, 3_600_000),
+    maxAgeMs: boundedInteger(env.STONFI_V1_MAX_AGE_MS, 120_000, "STONFI_V1_MAX_AGE_MS", 1_000, 86_400_000),
+    historyLimit: boundedInteger(env.STONFI_V1_HISTORY_LIMIT, 288, "STONFI_V1_HISTORY_LIMIT", 1, 10_000),
+    ...(env.STONFI_V1_RESERVE_CHANGE_THRESHOLD_BPS !== undefined
+      ? { reserveChangeThresholdBps: boundedInteger(env.STONFI_V1_RESERVE_CHANGE_THRESHOLD_BPS, 0, "STONFI_V1_RESERVE_CHANGE_THRESHOLD_BPS", 1, 10_000) }
+      : {}),
+    ...(env.TONCENTER_BASE_URL !== undefined ? { tonCenterBaseUrl: env.TONCENTER_BASE_URL } : {}),
+    ...(tonCenterApiKey !== undefined ? { tonCenterApiKey } : {}),
+  };
+}
+
+export interface StonV1ObservationRuntime {
+  readonly diagnostics: ReturnType<StonV1ObservationSupervisor["diagnostics"]["valueOf"]>;
+  close(): Promise<void>;
+}
+
+/**
+ * Starts one process-local, read-only STON.fi V1 observation loop after checking
+ * the externally provisioned schema. It never runs migrations or enables trades.
+ */
+export async function initializeStonV1ObservationRuntime(input: {
+  env: StonV1RuntimeEnvironment;
+  pool?: StonV1SqlPool;
+  now?: () => number;
+}): Promise<{ supervisor: StonV1ObservationSupervisor; close(): Promise<void> } | null> {
+  const config = readStonV1RuntimeConfig(input.env);
+  if (!config) return null;
+  if (!input.pool) throw new Error("STON.fi V1 requires PostgreSQL persistence");
+
+  const provider = createTonCenterStonV1ReadProvider({
+    ...(config.tonCenterBaseUrl !== undefined ? { baseUrl: config.tonCenterBaseUrl } : {}),
+    ...(config.tonCenterApiKey !== undefined ? { apiKey: config.tonCenterApiKey } : {}),
+  });
+  const repository = new PostgresStonV1StateRepository(input.pool, {
+    poolAddress: provider.normalizeAddress ? provider.normalizeAddress(config.poolAddress) : config.poolAddress,
+    historyLimit: config.historyLimit,
+  });
+  try {
+    // Read probes verify that all required tables exist without applying DDL.
+    await Promise.all([repository.latest(), repository.list(), repository.listReserveDiagnostics(1)]);
+    if (config.reserveChangeThresholdBps !== undefined) {
+      await repository.reconcileReserveDiagnostics(config.reserveChangeThresholdBps);
+    }
+    const supervisor = new StonV1ObservationSupervisor({
+      intervalMs: config.intervalMs,
+      ...(input.now ? { now: input.now } : {}),
+      runObservation: () => observeStonV1PoolOnce({
+        provider,
+        repository,
+        poolAddress: config.poolAddress,
+        expectedToken0Master: config.token0Master,
+        expectedToken1Master: config.token1Master,
+        ...(input.now ? { now: input.now } : {}),
+        ...(config.reserveChangeThresholdBps !== undefined
+          ? { reserveChangeThresholdBps: config.reserveChangeThresholdBps }
+          : {}),
+      }),
+      readHealth: (nowMs) => assessStonV1ObservationHealth({
+        repository,
+        nowMs,
+        maxAgeMs: config.maxAgeMs,
+      }),
+    });
+    supervisor.start();
+    let closePromise: Promise<void> | undefined;
+    return {
+      supervisor,
+      close: () => {
+        closePromise ??= (async () => {
+          await supervisor.stop();
+          await repository.close();
+        })();
+        return closePromise;
+      },
+    };
+  } catch {
+    await repository.close().catch(() => undefined);
+    // Do not leak database URLs, API keys, or upstream-controlled messages.
+    throw new Error("STON.fi V1 runtime initialization failed; verify the external schema and configuration");
+  }
+}
