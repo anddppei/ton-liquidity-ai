@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { diagnoseStonV1ReserveChange } from "./stonfi-v1-reserve-anomaly.js";
+import { diagnoseStonV1ReserveChange, diagnoseStonV1ReserveChangeWindow } from "./stonfi-v1-reserve-anomaly.js";
 import type { StonV1VerifiedPoolState } from "./stonfi-v1-pool-state.js";
 
 function state(seqno: number, observedAt: string, reserve0Raw: string, reserve1Raw: string): StonV1VerifiedPoolState {
