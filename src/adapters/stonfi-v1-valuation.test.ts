@@ -87,6 +87,29 @@ test("rejects forged price consensus with duplicate sources, invalid price or re
   }), /observation window is invalid/);
 });
 
+test("rejects non-canonical source IDs and non-canonical consensus timestamps", () => {
+  const base = {
+    pool,
+    token0Metadata: metadata("master-0", 9),
+    token1Metadata: metadata("master-1", 6),
+    token0Price: price("master-0", 2),
+    token1Price: price("master-1", 0.5),
+    policy: { maxObservationSkewMs: 1_000 },
+  };
+  assert.throws(() => assessStonV1PoolUsdValuation({
+    ...base,
+    token0Price: { ...base.token0Price, sourceIds: ["a", " b", "c"] },
+  }), /source accounting is inconsistent/);
+  assert.throws(() => assessStonV1PoolUsdValuation({
+    ...base,
+    token1Price: { ...base.token1Price, sourceIds: ["d", "e\\n", "f"] },
+  }), /source accounting is inconsistent/);
+  assert.throws(() => assessStonV1PoolUsdValuation({
+    ...base,
+    token0Price: { ...base.token0Price, oldestObservedAt: "2026-12-27T13:00:00+00:00" },
+  }), /observation window is invalid/);
+});
+
 test("rejects unreconciled pool state and invalid numeric valuation", () => {
   assert.throws(() => assessStonV1PoolUsdValuation({
     pool: { ...pool, token1BalanceReconciliation: { ...pool.token1BalanceReconciliation, status: "blocked" as never } },
