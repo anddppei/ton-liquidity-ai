@@ -397,3 +397,13 @@ The TON Center adapter now validates execution-block identifiers at the RPC boun
 Regression tests cover out-of-range and fractional workchains, leading-zero and negative-zero shards, signed 64-bit overflow, unsafe seqnos, and malformed hash metadata. CI run `52896252635` passed both `verify` and `postgres-integration`, including all 320 project tests, backup verification/retention, backend and Mini App builds, PostgreSQL integration, and backup/restore checks.
 
 This validates the shape and canonical representation of provider-reported block metadata only. It does not cryptographically prove the execution block is linked to the requested masterchain anchor or independently verify TON state proofs. The application remains paper/research only; real transaction execution is disabled.
+
+### Secret-safe startup diagnostics
+
+The API startup catch handler no longer logs raw exception messages. PostgreSQL driver and other upstream startup errors can contain credential-bearing connection URLs or provider-controlled text; the server now emits only a stable diagnostic code. Known configuration/schema/listener failures retain coarse classifications, while unrecognized errors map to `startup_failed`. The underlying exception is deliberately not copied into logs.
+
+Regression tests assert that a synthetic PostgreSQL URL and API-key-like value cannot appear in the diagnostic output and that known safe failure classes map to stable codes. HTTP request-body parsing already uses fixed error messages and invalid JSON/UTF-8 details are not echoed.
+
+CI run `52896611019` passed both `verify` and `postgres-integration`: typecheck, complete test suite, backup verifier/retention, backend and Mini App builds, PostgreSQL integration, and backup/restore verification.
+
+Scope note: this change closes the raw startup-exception logging path. It is not a claim that every external deployment log sink, hosting platform log, or third-party dependency is globally scrubbed.
