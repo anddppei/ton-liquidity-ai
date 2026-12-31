@@ -389,3 +389,11 @@ The read-only TON Center adapter no longer includes upstream `error` text in thr
 ### Persisted execution-block metadata validation
 
 The immutable STON.fi V1 snapshot validator now validates optional TON execution-block metadata before repository acceptance: workchain must fit signed 32-bit range, shard must be a canonical decimal signed 64-bit integer, seqno must be a non-negative safe integer, and root/file hashes must each encode exactly 32 bytes in canonical hex or base64. This is metadata-shape validation only; it does not prove that the provider's execution block is cryptographically linked to the requested masterchain anchor. Regression coverage includes malformed workchains, shard encodings/ranges, seqnos, hashes, and null metadata. Commits: `d9c1666`, `0d41ec8`, `6260e1e`. CI pending.
+
+### Canonical TON execution-block identifier hardening
+
+The TON Center adapter now validates execution-block identifiers at the RPC boundary: workchain must fit signed 32-bit range, shard must use canonical signed decimal notation (rejecting leading zeros and negative zero) and fit signed 64-bit range, and seqno must be a non-negative safe integer. The persisted snapshot validator applies the same canonical shard rule and explicitly requires root/file hashes to be strings before validating their 32-byte encodings.
+
+Regression tests cover out-of-range and fractional workchains, leading-zero and negative-zero shards, signed 64-bit overflow, unsafe seqnos, and malformed hash metadata. CI run `52896252635` passed both `verify` and `postgres-integration`, including all 320 project tests, backup verification/retention, backend and Mini App builds, PostgreSQL integration, and backup/restore checks.
+
+This validates the shape and canonical representation of provider-reported block metadata only. It does not cryptographically prove the execution block is linked to the requested masterchain anchor or independently verify TON state proofs. The application remains paper/research only; real transaction execution is disabled.
