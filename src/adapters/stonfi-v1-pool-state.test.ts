@@ -48,6 +48,23 @@ test("normalizes pinned STON.fi V1 pool state without inventing USD metrics", as
   assert.equal(result.executionBlock?.seqno, 7);
 });
 
+test("rejects malformed masterchain root hashes before requesting pool data", async () => {
+  for (const rootHash of ["", "not-a-hash", "ab".repeat(31), "A".repeat(44)]) {
+    let poolReads = 0;
+    const provider = makeProvider({
+      getMasterchainAnchor: async () => ({ seqno: 42, rootHash }),
+      getPoolData: async (_pool, seqno) => {
+        poolReads += 1;
+        return { anchor: { ...anchor, seqno }, value: { ...value } };
+      },
+    });
+    await assert.rejects(
+      readStonV1PoolState({ provider, poolAddress: "pool" }),
+      /root hash that does not encode exactly 32 bytes/,
+    );
+    assert.equal(poolReads, 0);
+  }
+});
 test("blocks pool-state reads from a different masterchain anchor", async () => {
   const provider = makeProvider({
     getPoolData: async () => ({ anchor: { ...anchor, seqno: 43 }, value: { ...value } }),
