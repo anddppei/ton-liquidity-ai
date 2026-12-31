@@ -1,6 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { assessPoolVolumeConsensus, estimateFeeAprFromVolume } from "./pool-volume.js";
+import { assessPoolVolumeConsensus, estimateFeeAprFromVolume as calculateFeeAprFromVolume } from "./pool-volume.js";
+
+function estimateFeeAprFromVolume(input: Omit<Parameters<typeof calculateFeeAprFromVolume>[0], "trustedSources"> & { trustedSources?: readonly { sourceId: string; providerGroup: string }[] }) {
+  return calculateFeeAprFromVolume({ ...input, trustedSources: input.trustedSources ?? policy.trustedSources });
+}
 
 const nowMs = Date.parse("2026-12-27T13:00:00Z");
 const policy = {
@@ -9,7 +13,7 @@ const policy = {
   maxObservationAgeMs: 120_000, maxDeviationFraction: 0.03,
 };
 const observations = [
-  { poolId: "pool-1", trustedSources: policy.trustedSources, dex: "stonfi" as const, sourceId: "a", providerGroup: "group-a", volumeUsd: 100_000, windowStart: "2026-12-26T12:59:00Z", windowEnd: "2026-12-27T12:59:00Z", observedAt: "2026-12-27T12:59:30Z", source: "https://a.example/volume" },
+  { poolId: "pool-1", dex: "stonfi" as const, sourceId: "a", providerGroup: "group-a", volumeUsd: 100_000, windowStart: "2026-12-26T12:59:00Z", windowEnd: "2026-12-27T12:59:00Z", observedAt: "2026-12-27T12:59:30Z", source: "https://a.example/volume" },
   { poolId: "pool-1", dex: "stonfi" as const, sourceId: "b", providerGroup: "group-b", volumeUsd: 101_000, windowStart: "2026-12-26T12:59:00Z", windowEnd: "2026-12-27T12:59:00Z", observedAt: "2026-12-27T12:59:35Z", source: "https://b.example/volume" },
   { poolId: "pool-1", dex: "stonfi" as const, sourceId: "c", providerGroup: "group-c", volumeUsd: 99_000, windowStart: "2026-12-26T12:59:00Z", windowEnd: "2026-12-27T12:59:00Z", observedAt: "2026-12-27T12:59:40Z", source: "https://c.example/volume" },
 ];
