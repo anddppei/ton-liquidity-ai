@@ -182,6 +182,7 @@ test("PostgreSQL adapter integration: locking, idempotency, rollback and restart
   } finally {
     await pool.query(`DROP TRIGGER IF EXISTS ${triggerName} ON stonfi_v1_state_heads`).catch(() => undefined);
     await pool.query(`DROP FUNCTION IF EXISTS ${functionName}()`).catch(() => undefined);
+    await currentLock?.release().catch(() => undefined);
     await formerLock?.release().catch(() => undefined);
     await Promise.all([first.close(), second.close()]);
     await pool.query("DELETE FROM stonfi_v1_observer_fences WHERE pool_address = $1", [poolAddress]).catch(() => undefined);
