@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
+import type { StonV1ReserveChangeDiagnostic } from "./stonfi-v1-reserve-anomaly.js";
 import type { StonV1VerifiedPoolState } from "./stonfi-v1-pool-state.js";
 import {
   validateStonV1StateSnapshot,
@@ -198,6 +199,77 @@ export class PostgresStonV1StateRepository implements StonV1StateRepository {
     } finally {
       client.release();
     }
+  }
+
+
+
+  /**
+   * Persists an advisory reserve diagnostic idempotently. This is a separate
+   * transaction from append(); a crash between the two can be repaired by
+   * replaying the retained observation window.
+   */
+  recordReserveDiagnostic(diagnostic: StonV1ReserveChangeDiagnostic): Promise<"inserted" | "existing"> {
+    if (this.closing || this.closed) return Promise.reject(new Error("STON.fi V1 PostgreSQL repository is closing or closed"));
+    if (diagnostic.eventId !== `${this.poolAddress}:${diagnostic.previousSeqno}:${diagnostic.currentSeqno}`
+      || !Number.isSafeInteger(diagnostic.previousSeqno) || diagnostic.previousSeqno < 0
+      || !Number.isSafeInteger(diagnostic.currentSeqno) || diagnostic.currentSeqno <= diagnostic.previousSeqno
+      || !Number.isSafeInteger(diagnostic.thresholdBps) || diagnostic.thresholdBps < 1 || diagnostic.thresholdBps > 10_000
+      || !Number.isSafeInteger(diagnostic.elapsedMs) || diagnostic.elapsedMs < 0
+      || !Number.isSafeInteger(diagnostic.reserve0ChangeBps) || diagnostic.reserve0ChangeBps < 0
+      || !Number.isSafeInteger(diagnostic.reserve1ChangeBps) || diagnostic.reserve1ChangeBps < 0
+      || !/^-?(?:0|[1-9][0-9]*)$/.test(diagnostic.reserve0DeltaRaw)
+      || !/^-?(?:0|[1-9][0-9]*)$/.test(diagnostic.reserve1DeltaRaw)
+      || diagnostic.tradingAction !== "none"
+      || !["within_threshold", "threshold_exceeded"].includes(diagnostic.status)) {
+      return Promise.reject(new TypeError("invalid STON.fi V1 reserve diagnostic"));
+    }
+    const stable = JSON.parse(JSON.stringify(diagnostic)) as StonV1ReserveChangeDiagnostic;
+    const operation = this.pending.then(async () => {
+      if (this.closed) throw new Error("STON.fi V1 PostgreSQL repository is closed");
+      const client = await this.pool.connect();
+      let inTransaction = false;
+      let releaseError: Error | undefined;
+      try {
+        await client.query("BEGIN");
+        inTransaction = true;
+        await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [`stonfi-v1:${this.poolAddress}`]);
+        const existing = await client.query<{ diagnostic: unknown }>(
+          "SELECT diagnostic FROM stonfi_v1_reserve_diagnostics WHERE pool_address = $1 AND event_id = $2",
+          [this.poolAddress, stable.eventId],
+        );
+        if (existing.rows[0]) {
+          const value = typeof existing.rows[0].diagnostic === "string"
+            ? JSON.parse(existing.rows[0].diagnostic) as unknown
+            : existing.rows[0].diagnostic;
+          if (!isDeepStrictEqual(value, stable)) {
+            throw new Error("conflicting STON.fi V1 reserve diagnostic for existing event id");
+          }
+          await client.query("COMMIT");
+          inTransaction = false;
+          return "existing" as const;
+        }
+        await client.query(
+          "INSERT INTO stonfi_v1_reserve_diagnostics (pool_address, event_id, previous_seqno, current_seqno, observed_at, status, diagnostic) VALUES ($1, $2, $3, $4, clock_timestamp(), $5, $6::jsonb)",
+          [this.poolAddress, stable.eventId, stable.previousSeqno, stable.currentSeqno, stable.status, JSON.stringify(stable)],
+        );
+        await client.query("COMMIT");
+        inTransaction = false;
+        return "inserted" as const;
+      } catch (error) {
+        if (inTransaction) {
+          try { await client.query("ROLLBACK"); }
+          catch (rollbackError) {
+            releaseError = rollbackError instanceof Error ? rollbackError : new Error("PostgreSQL rollback failed");
+            throw new AggregateError([error, rollbackError], "STON.fi V1 diagnostic persistence failed and rollback also failed");
+          }
+        }
+        throw error;
+      } finally {
+        client.release(releaseError);
+      }
+    });
+    this.pending = operation.then(() => undefined, () => undefined);
+    return operation;
   }
 
   close(): Promise<void> {
