@@ -82,13 +82,13 @@ test("maps retained-history health states to distinct sanitized failure codes", 
     ["unavailable", "health_storage_unavailable"],
   ];
   for (const [status, expected] of cases) {
-    const supervisor = new StonV1ObservationSupervisor({
+    const supervisor: StonV1ObservationSupervisor = new StonV1ObservationSupervisor({
       intervalMs: 1000,
       now: () => 100,
-      runObservation: async () => accepted,
+      runObservation: async (): Promise<StonV1ObservationResult> => accepted,
       readHealth: async () => health(status),
     });
-    const cycle = await supervisor.runCycle();
+    const cycle: Awaited<ReturnType<StonV1ObservationSupervisor["runCycle"]>> = await supervisor.runCycle();
     assert.equal(cycle.status, "degraded");
     assert.equal(cycle.failureCode, expected);
   }
