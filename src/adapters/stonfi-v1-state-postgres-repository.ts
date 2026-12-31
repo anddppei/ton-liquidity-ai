@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
-import type { StonV1ReserveChangeDiagnostic } from "./stonfi-v1-reserve-anomaly.js";
+import { diagnoseStonV1ReserveChange, type StonV1ReserveChangeDiagnostic } from "./stonfi-v1-reserve-anomaly.js";
 import type { StonV1VerifiedPoolState } from "./stonfi-v1-pool-state.js";
 import {
   validateStonV1StateSnapshot,
@@ -305,6 +305,37 @@ export class PostgresStonV1StateRepository implements StonV1StateRepository {
     } finally {
       client.release();
     }
+  }
+
+
+
+  /**
+   * Rebuilds missing advisory diagnostics from the currently retained state
+   * window. Repeated calls are safe because event writes are idempotent.
+   * This cannot recover transitions already removed by state-history retention.
+   */
+  async reconcileReserveDiagnostics(thresholdBps: number): Promise<{
+    transitionsChecked: number;
+    inserted: number;
+    existing: number;
+  }> {
+    if (!Number.isSafeInteger(thresholdBps) || thresholdBps < 1 || thresholdBps > 10_000) {
+      throw new RangeError("thresholdBps must be an integer from 1 to 10000");
+    }
+    const states = await this.list();
+    let inserted = 0;
+    let existing = 0;
+    for (let index = 1; index < states.length; index += 1) {
+      const diagnostic = diagnoseStonV1ReserveChange({
+        previous: states[index - 1]!,
+        current: states[index]!,
+        maxReserveChangeBps: thresholdBps,
+      });
+      const result = await this.recordReserveDiagnostic(diagnostic);
+      if (result === "inserted") inserted += 1;
+      else existing += 1;
+    }
+    return { transitionsChecked: Math.max(0, states.length - 1), inserted, existing };
   }
 
   close(): Promise<void> {
