@@ -52,6 +52,29 @@ function decodeState(value: unknown): StonV1VerifiedPoolState {
  * PostgreSQL durability depends on the deployment's WAL/storage configuration.
  * This persists provider-reported state; it is not a TON state-proof verifier.
  */
+
+
+function validateReserveDiagnostic(value: unknown, poolAddress: string): StonV1ReserveChangeDiagnostic {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new TypeError("invalid STON.fi V1 reserve diagnostic");
+  }
+  const diagnostic = value as StonV1ReserveChangeDiagnostic;
+  if (diagnostic.eventId !== `${poolAddress}:${diagnostic.previousSeqno}:${diagnostic.currentSeqno}`
+    || !Number.isSafeInteger(diagnostic.previousSeqno) || diagnostic.previousSeqno < 0
+    || !Number.isSafeInteger(diagnostic.currentSeqno) || diagnostic.currentSeqno <= diagnostic.previousSeqno
+    || !Number.isSafeInteger(diagnostic.thresholdBps) || diagnostic.thresholdBps < 1 || diagnostic.thresholdBps > 10_000
+    || !Number.isSafeInteger(diagnostic.elapsedMs) || diagnostic.elapsedMs < 0
+    || !Number.isSafeInteger(diagnostic.reserve0ChangeBps) || diagnostic.reserve0ChangeBps < 0
+    || !Number.isSafeInteger(diagnostic.reserve1ChangeBps) || diagnostic.reserve1ChangeBps < 0
+    || typeof diagnostic.reserve0DeltaRaw !== "string" || !/^-?(?:0|[1-9][0-9]*)$/.test(diagnostic.reserve0DeltaRaw)
+    || typeof diagnostic.reserve1DeltaRaw !== "string" || !/^-?(?:0|[1-9][0-9]*)$/.test(diagnostic.reserve1DeltaRaw)
+    || diagnostic.tradingAction !== "none"
+    || !["within_threshold", "threshold_exceeded"].includes(diagnostic.status)) {
+    throw new TypeError("invalid STON.fi V1 reserve diagnostic");
+  }
+  return JSON.parse(JSON.stringify(diagnostic)) as StonV1ReserveChangeDiagnostic;
+}
+
 export class PostgresStonV1StateRepository implements StonV1StateRepository {
   private readonly poolAddress: string;
   private readonly historyLimit: number;
@@ -210,20 +233,9 @@ export class PostgresStonV1StateRepository implements StonV1StateRepository {
    */
   recordReserveDiagnostic(diagnostic: StonV1ReserveChangeDiagnostic): Promise<"inserted" | "existing"> {
     if (this.closing || this.closed) return Promise.reject(new Error("STON.fi V1 PostgreSQL repository is closing or closed"));
-    if (diagnostic.eventId !== `${this.poolAddress}:${diagnostic.previousSeqno}:${diagnostic.currentSeqno}`
-      || !Number.isSafeInteger(diagnostic.previousSeqno) || diagnostic.previousSeqno < 0
-      || !Number.isSafeInteger(diagnostic.currentSeqno) || diagnostic.currentSeqno <= diagnostic.previousSeqno
-      || !Number.isSafeInteger(diagnostic.thresholdBps) || diagnostic.thresholdBps < 1 || diagnostic.thresholdBps > 10_000
-      || !Number.isSafeInteger(diagnostic.elapsedMs) || diagnostic.elapsedMs < 0
-      || !Number.isSafeInteger(diagnostic.reserve0ChangeBps) || diagnostic.reserve0ChangeBps < 0
-      || !Number.isSafeInteger(diagnostic.reserve1ChangeBps) || diagnostic.reserve1ChangeBps < 0
-      || !/^-?(?:0|[1-9][0-9]*)$/.test(diagnostic.reserve0DeltaRaw)
-      || !/^-?(?:0|[1-9][0-9]*)$/.test(diagnostic.reserve1DeltaRaw)
-      || diagnostic.tradingAction !== "none"
-      || !["within_threshold", "threshold_exceeded"].includes(diagnostic.status)) {
-      return Promise.reject(new TypeError("invalid STON.fi V1 reserve diagnostic"));
-    }
-    const stable = JSON.parse(JSON.stringify(diagnostic)) as StonV1ReserveChangeDiagnostic;
+    let stable: StonV1ReserveChangeDiagnostic;
+    try { stable = validateReserveDiagnostic(diagnostic, this.poolAddress); }
+    catch (error) { return Promise.reject(error); }
     const operation = this.pending.then(async () => {
       if (this.closed) throw new Error("STON.fi V1 PostgreSQL repository is closed");
       const client = await this.pool.connect();
@@ -270,6 +282,29 @@ export class PostgresStonV1StateRepository implements StonV1StateRepository {
     });
     this.pending = operation.then(() => undefined, () => undefined);
     return operation;
+  }
+
+
+
+  async listReserveDiagnostics(limit = 100): Promise<StonV1ReserveChangeDiagnostic[]> {
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 1000) {
+      throw new RangeError("diagnostic limit must be an integer from 1 to 1000");
+    }
+    await this.pending;
+    if (this.closed) throw new Error("STON.fi V1 PostgreSQL repository is closed");
+    const client = await this.pool.connect();
+    try {
+      const result = await client.query<{ diagnostic: unknown }>(
+        "SELECT diagnostic FROM stonfi_v1_reserve_diagnostics WHERE pool_address = $1 ORDER BY current_seqno DESC LIMIT $2",
+        [this.poolAddress, limit],
+      );
+      return result.rows.map((row) => {
+        const value = typeof row.diagnostic === "string" ? JSON.parse(row.diagnostic) as unknown : row.diagnostic;
+        return validateReserveDiagnostic(value, this.poolAddress);
+      });
+    } finally {
+      client.release();
+    }
   }
 
   close(): Promise<void> {
