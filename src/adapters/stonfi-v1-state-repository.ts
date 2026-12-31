@@ -26,6 +26,7 @@ export interface StonV1StateRepository {
   /** Optional durable, idempotent diagnostic sink; implementations may omit it. */
   recordReserveDiagnostic?(diagnostic: StonV1ReserveChangeDiagnostic): Promise<"inserted" | "existing">;
   listReserveDiagnostics?(limit?: number): Promise<StonV1ReserveChangeDiagnostic[]>;
+  reconcileReserveDiagnostics?(thresholdBps: number): Promise<{ transitionsChecked: number; inserted: number; existing: number }>;
   latest(): Promise<StonV1VerifiedPoolState | undefined>;
   list(): Promise<StonV1VerifiedPoolState[]>;
   close(): Promise<void>;
