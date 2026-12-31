@@ -381,3 +381,7 @@ The verified pool-state path now compares each token-wallet read's masterchain r
 ### Provider source URL credential-leak prevention
 
 Hardened persisted-state validation so provider source URLs must be credential-free HTTPS URLs without query strings or fragments. Query parameters and fragments can carry API credentials or other sensitive values; accepting them would persist those values inside observation history and could expose them through diagnostics or exported state. Added regression tests for both query-string and fragment cases. Commits: `d5aa6bb` (validation) and `93c1af4` (tests). CI for the test commit is pending. This does not inspect arbitrary provider error text or guarantee that an upstream URL path itself is free of sensitive data; provider integrations should continue to use headers for credentials.
+
+### TON Center upstream error redaction
+
+The read-only TON Center adapter no longer includes upstream `error` text in thrown exceptions. Provider error strings can echo request URLs, headers, or credentials; exposing only the HTTP status and a safe numeric provider code avoids propagating that untrusted text into logs, diagnostics, or callers. Added a regression test with a simulated credential-bearing URL in the upstream error payload and assertions that neither the secret nor hostname escapes. Commits: `587e5d8` (redaction) and `a35a1f6` (test). CI is pending. This is targeted upstream-body redaction; it does not replace secret-safe logging practices elsewhere in the application.
