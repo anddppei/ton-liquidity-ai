@@ -18,7 +18,7 @@ export interface PoolVolumeObservation {
 export interface PoolVolumePolicy {
   expectedPoolId: string;
   expectedDex: PoolVolumeObservation["dex"];
-  trustedSourceIds: readonly string[];
+  trustedSources: readonly { sourceId: string; providerGroup: string }[];
   nowMs: number;
   maxObservationAgeMs: number;
   maxFutureSkewMs?: number;
@@ -35,6 +35,7 @@ export interface PoolVolumeConsensus {
   volume24hUsd: number;
   sourceCount: number;
   sourceIds: string[];
+  sources: Array<{ sourceId: string; providerGroup: string }>;
   windowStart: string;
   windowEnd: string;
   oldestObservedAt: string;
@@ -67,8 +68,8 @@ export function assessPoolVolumeConsensus(
   observations: readonly PoolVolumeObservation[],
   policy: PoolVolumePolicy,
 ): PoolVolumeConsensus {
-  if (!Array.isArray(observations) || !Array.isArray(policy.trustedSourceIds)) {
-    throw new RangeError("Volume observations and trusted source IDs must be arrays");
+  if (!Array.isArray(observations) || !Array.isArray(policy.trustedSources)) {
+    throw new RangeError("Volume observations and trusted source registry must be arrays");
   }
   if (typeof policy.expectedPoolId !== "string" || !policy.expectedPoolId.trim()
     || policy.expectedPoolId !== policy.expectedPoolId.trim() || /[\u0000-\u001f\u007f]/.test(policy.expectedPoolId)
@@ -87,10 +88,19 @@ export function assessPoolVolumeConsensus(
     || !Number.isSafeInteger(maxObservations) || maxObservations < minSources || maxObservations > 50
     || !Number.isFinite(policy.maxDeviationFraction) || policy.maxDeviationFraction < 0
     || policy.maxDeviationFraction >= 1) throw new RangeError("Volume consensus policy is invalid");
-  if (policy.trustedSourceIds.some((id) => typeof id !== "string" || !id.trim()
-    || id !== id.trim() || id.length > 128 || /[\u0000-\u001f\u007f]/.test(id))
-    || new Set(policy.trustedSourceIds).size !== policy.trustedSourceIds.length) {
-    throw new RangeError("Trusted source IDs must be unique canonical identifiers");
+  const trustedGroups = new Map<string, string>();
+  for (const trusted of policy.trustedSources) {
+    if (!trusted || typeof trusted !== "object"
+      || typeof trusted.sourceId !== "string" || !trusted.sourceId.trim()
+      || trusted.sourceId !== trusted.sourceId.trim() || trusted.sourceId.length > 128
+      || /[\u0000-\u001f\u007f]/.test(trusted.sourceId)
+      || typeof trusted.providerGroup !== "string" || !trusted.providerGroup.trim()
+      || trusted.providerGroup !== trusted.providerGroup.trim() || trusted.providerGroup.length > 128
+      || /[\u0000-\u001f\u007f]/.test(trusted.providerGroup)
+      || trustedGroups.has(trusted.sourceId)) {
+      throw new RangeError("Trusted source registry must contain unique canonical source mappings");
+    }
+    trustedGroups.set(trusted.sourceId, trusted.providerGroup);
   }
   if (observations.length < minSources) {
     throw new Error(`Insufficient independent volume sources: need at least ${minSources}`);
@@ -112,7 +122,8 @@ export function assessPoolVolumeConsensus(
       || item.sourceId.length > 128 || item.providerGroup.length > 128
       || /[\u0000-\u001f\u007f]/.test(item.sourceId)
       || /[\u0000-\u001f\u007f]/.test(item.providerGroup)
-      || !policy.trustedSourceIds.includes(item.sourceId)) {
+      || !trustedGroups.has(item.sourceId)
+      || trustedGroups.get(item.sourceId) !== item.providerGroup) {
       throw new Error("Volume source is empty or not trusted");
     }
     if (sourceIds.has(item.sourceId) || groups.has(item.providerGroup)) {
@@ -142,7 +153,7 @@ export function assessPoolVolumeConsensus(
     if (observed < end - windowTolerance || observed > end + policy.maxObservationAgeMs) {
       throw new Error("Volume observation timestamp is inconsistent with its window end");
     }
-    return { sourceId: item.sourceId, volumeUsd: item.volumeUsd, start, end, observed };
+    return { sourceId: item.sourceId, providerGroup: item.providerGroup, volumeUsd: item.volumeUsd, start, end, observed };
   });
 
   const starts = normalized.map((item) => item.start);
@@ -168,6 +179,8 @@ export function assessPoolVolumeConsensus(
     volume24hUsd: consensus,
     sourceCount: normalized.length,
     sourceIds: [...sourceIds].sort(),
+    sources: normalized.map(({ sourceId, providerGroup }) => ({ sourceId, providerGroup }))
+      .sort((a, b) => a.sourceId.localeCompare(b.sourceId)),
     windowStart: new Date(minStart).toISOString(),
     windowEnd: new Date(maxEnd).toISOString(),
     oldestObservedAt: new Date(Math.min(...observedTimes)).toISOString(),
@@ -210,9 +223,20 @@ export function estimateFeeAprFromVolume(input: {
     || !["stonfi", "dedust", "tonco"].includes(consensus.dex)
     || !Number.isSafeInteger(consensus.sourceCount) || consensus.sourceCount < 2
     || !Array.isArray(consensus.sourceIds) || consensus.sourceIds.length !== consensus.sourceCount
+    || !Array.isArray(consensus.sources) || consensus.sources.length !== consensus.sourceCount
     || consensus.sourceIds.some((id) => typeof id !== "string" || !id.trim()
       || id !== id.trim() || id.length > 128 || /[\u0000-\u001f\u007f]/.test(id))
     || new Set(consensus.sourceIds).size !== consensus.sourceIds.length
+    || consensus.sources.some((source) => !source || typeof source !== "object"
+      || typeof source.sourceId !== "string" || !source.sourceId.trim()
+      || source.sourceId !== source.sourceId.trim() || source.sourceId.length > 128
+      || /[\u0000-\u001f\u007f]/.test(source.sourceId)
+      || typeof source.providerGroup !== "string" || !source.providerGroup.trim()
+      || source.providerGroup !== source.providerGroup.trim() || source.providerGroup.length > 128
+      || /[\u0000-\u001f\u007f]/.test(source.providerGroup))
+    || new Set(consensus.sources.map((source) => source.sourceId)).size !== consensus.sources.length
+    || new Set(consensus.sources.map((source) => source.providerGroup)).size !== consensus.sources.length
+    || consensus.sources.map((source) => source.sourceId).sort().join("\\0") !== [...consensus.sourceIds].sort().join("\\0")
     || !Number.isFinite(consensus.maxDeviationFraction)
     || consensus.maxDeviationFraction < 0 || consensus.maxDeviationFraction >= 1) {
     throw new Error("Volume consensus provenance or integrity is invalid");
