@@ -225,3 +225,24 @@ test("rejects token master or wallet identity changes inside retained history", 
   });
   assert.equal(walletResult.status, "invalid_data");
 });
+
+
+test("fails closed when retained storage returns malformed runtime values", async () => {
+  const malformedRepository = (value: unknown) => ({
+    append: async () => undefined,
+    latest: async () => undefined,
+    list: async () => value,
+    close: async () => undefined,
+  }) as unknown as StonV1StateRepository;
+
+  for (const value of [null, {}, "corrupt", [null], [42]]) {
+    const result = await assessStonV1ObservationHealth({
+      repository: malformedRepository(value),
+      nowMs,
+      maxAgeMs: 30_000,
+    });
+    assert.equal(result.status, "invalid_data");
+    assert.equal(result.latestSeqno, null);
+    assert.equal(result.latestObservedAt, null);
+  }
+});
