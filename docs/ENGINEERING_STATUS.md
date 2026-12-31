@@ -497,3 +497,8 @@ Recovery is intentionally bounded by state-history retention: it can repair a cr
 ### Observation health storage availability
 
 The retained-history health assessor now distinguishes a repository read failure (`unavailable`) from malformed or invalid retained observations (`invalid_data`). Both remain fail-closed and prevent a healthy classification, but operators can distinguish a storage outage from data-integrity failure without exposing database error text. A malformed runtime return value remains `invalid_data`.
+
+
+### Supervisor health failure classification
+
+The observation supervisor now maps retained-history health states to stable, distinct failure codes: no data, stale data, sequence gaps, invalid retained data, and unavailable storage. Unexpected health-reader exceptions keep the generic `health_check_failed` code. A failed observation retains precedence over a later health classification, and all external exception text remains excluded from diagnostics. These codes improve operator triage only; every non-contiguous/non-fresh state remains degraded and cannot authorize trading.
