@@ -3,6 +3,7 @@ import {
   type StonV1PoolStateProvider,
 } from "./stonfi-v1-pool-state.js";
 import type { StonV1StateRepository } from "./stonfi-v1-state-repository.js";
+import { diagnoseStonV1ReserveChange, type StonV1ReserveChangeDiagnostic } from "./stonfi-v1-reserve-anomaly.js";
 import type { StonV1StateTransition } from "./stonfi-v1-state-sequence.js";
 
 export type StonV1ObservationResult =
@@ -15,6 +16,7 @@ export type StonV1ObservationResult =
       seqnoDelta: number | null;
       skippedMasterchainBlocks: number | null;
       elapsedMs: number | null;
+      reserveDiagnostic: StonV1ReserveChangeDiagnostic | null;
     }
   | {
       accepted: false;
@@ -39,7 +41,14 @@ export async function observeStonV1PoolOnce(input: {
   expectedToken0Master: string;
   expectedToken1Master: string;
   now?: () => number;
+  /** Optional explicit diagnostic threshold; omitted means no reserve alert is computed. */
+  reserveChangeThresholdBps?: number;
 }): Promise<StonV1ObservationResult> {
+  if (input.reserveChangeThresholdBps !== undefined
+    && (!Number.isSafeInteger(input.reserveChangeThresholdBps)
+      || input.reserveChangeThresholdBps < 1 || input.reserveChangeThresholdBps > 10_000)) {
+    return { accepted: false, stage: "identity", code: "pool_identity_mismatch" };
+  }
   let state;
   try {
     state = await readVerifiedStonV1PoolState({
@@ -64,6 +73,16 @@ export async function observeStonV1PoolOnce(input: {
 
   try {
     const transition = await input.repository.append(state);
+    const reserveDiagnostic = transition !== undefined
+      && latest !== undefined
+      && latest.masterchainAnchor.seqno === transition.previousSeqno
+      && input.reserveChangeThresholdBps !== undefined
+      ? diagnoseStonV1ReserveChange({
+          previous: latest,
+          current: state,
+          maxReserveChangeBps: input.reserveChangeThresholdBps,
+        })
+      : null;
     return {
       accepted: true,
       transition,
@@ -73,6 +92,7 @@ export async function observeStonV1PoolOnce(input: {
       seqnoDelta: transition?.seqnoDelta ?? null,
       skippedMasterchainBlocks: transition ? Math.max(0, transition.seqnoDelta - 1) : null,
       elapsedMs: transition?.elapsedMs ?? null,
+      reserveDiagnostic,
     };
   } catch {
     return { accepted: false, stage: "persist", code: "repository_write_failed" };
