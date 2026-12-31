@@ -177,6 +177,35 @@ test("validates a standalone first snapshot and checks fee encoding", () => {
   })), /exceeds the 10,000 fee divider/);
 });
 
+test("validates optional execution block metadata before accepting a snapshot", () => {
+  const valid = {
+    workchain: 0,
+    shard: "0",
+    seqno: 77,
+    rootHash: "cd".repeat(32),
+    fileHash: "ef".repeat(32),
+  };
+  assert.doesNotThrow(() => validateStonV1StateSnapshot(state({ executionBlock: valid })));
+
+  const invalidBlocks = [
+    { ...valid, workchain: 2 ** 31 },
+    { ...valid, workchain: 0.5 },
+    { ...valid, shard: "01" },
+    { ...valid, shard: "9223372036854775808" },
+    { ...valid, seqno: -1 },
+    { ...valid, seqno: Number.MAX_SAFE_INTEGER + 1 },
+    { ...valid, rootHash: "not-a-hash" },
+    { ...valid, fileHash: "ab".repeat(31) },
+    null,
+  ];
+  for (const executionBlock of invalidBlocks) {
+    assert.throws(
+      () => validateStonV1StateSnapshot(state({ executionBlock: executionBlock as never })),
+      /execution block/,
+    );
+  }
+});
+
 test("bounds raw reserves and wallet balances before BigInt accounting", () => {
   const above256Bits = (1n << 256n).toString();
   assert.throws(() => validateStonV1StateSnapshot(state({
