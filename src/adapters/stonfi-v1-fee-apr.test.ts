@@ -125,6 +125,27 @@ test("rejects forged volume windows and inconsistent observation metadata", () =
   }), /Volume consensus window, observation range or deviation is invalid/);
 });
 
+test("rejects stale or future-dated volume observations and non-canonical timestamps", () => {
+  const base = {
+    poolId: "canonical-pool-1", pool, valuation, volume, maxTimestampSkewMs: 1_000,
+  };
+  assert.throws(() => estimateStonV1FeeApr({
+    ...base,
+    volume: { ...volume, oldestObservedAt: "2026-12-26T12:59:00.000Z" },
+  }), /Volume consensus window, observation range or deviation is invalid/);
+  assert.throws(() => estimateStonV1FeeApr({
+    ...base,
+    volume: { ...volume, newestObservedAt: "2026-12-27T13:00:02.000Z" },
+  }), /Volume consensus window, observation range or deviation is invalid/);
+  assert.throws(() => estimateStonV1FeeApr({
+    ...base,
+    volume: { ...volume, windowEnd: "2026-12-27T12:59:00+00:00" },
+  }), /Volume consensus window, observation range or deviation is invalid/);
+  assert.throws(() => estimateStonV1FeeApr({
+    ...base, maxTimestampSkewMs: -1,
+  }), /maxTimestampSkewMs must be a non-negative safe integer/);
+});
+
 test("rejects internally inconsistent volume consensus before annualization", () => {
   assert.throws(() => estimateStonV1FeeApr({
     poolId: "canonical-pool-1", pool, valuation,
