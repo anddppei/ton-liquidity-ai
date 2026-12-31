@@ -138,7 +138,7 @@ const STON_HEALTH = new Set(["no_data", "fresh_contiguous", "fresh_with_gaps", "
 const STON_FAILURES = new Set(["observation_rejected", "health_check_failed", "health_no_data", "health_stale", "health_gaps", "health_invalid_data", "health_storage_unavailable", "clock_invalid"]);
 function isStonTimestampOrNull(value: unknown): value is string | null {
   return value === null || (typeof value === "string"
-    && /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,9})?(?:Z|[+-]\\d{2}:\\d{2})$/.test(value)
+    && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/.test(value)
     && Number.isFinite(Date.parse(value)));
 }
 function isStonHealth(value: unknown): value is StonHealth {
