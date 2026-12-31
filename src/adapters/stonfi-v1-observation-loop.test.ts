@@ -170,6 +170,29 @@ test("repository pool mismatch blocks append", async () => {
   assert.equal(appendCalls, 0);
 });
 
+test("final ownership gate blocks durable append after a lock-session loss", async () => {
+  let appendCalls = 0;
+  let gateCalls = 0;
+  const result = await observeStonV1PoolOnce({
+    ...input,
+    provider: makeProvider(),
+    repository: makeRepository({
+      append: async () => { appendCalls += 1; return undefined; },
+    }),
+    beforeCommit: async () => {
+      gateCalls += 1;
+      throw new Error("observer database lock is no longer available");
+    },
+  });
+  assert.deepEqual(result, {
+    accepted: false,
+    stage: "persist",
+    code: "repository_write_failed",
+  });
+  assert.equal(gateCalls, 1);
+  assert.equal(appendCalls, 0);
+});
+
 test("repository head read failure blocks append", async () => {
   let appendCalls = 0;
   const result = await observeStonV1PoolOnce({
