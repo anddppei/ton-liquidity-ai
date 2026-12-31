@@ -423,3 +423,11 @@ The shared ingestion validator now rejects HTTPS source URLs containing query st
 Regression tests verify both `?api_key=...` and `#credential-fragment` are rejected by `isHttpsUrl()` and by full `PoolSnapshot` validation. CI run `52897190719` passed both `verify` and `postgres-integration`, including typecheck, complete tests, backup verification/retention, backend and Mini App builds, PostgreSQL integration, and backup/restore verification.
 
 This is URL-component hardening, not a guarantee that arbitrary provider URL path segments never contain opaque credentials. Source URLs should remain stable, credential-free endpoint identifiers.
+
+### PostgreSQL snapshot persistence boundary validation
+
+`PostgresSnapshotAcceptanceStore.accept()` now validates every candidate with the shared strict `isSnapshot()` boundary before opening a database connection or transaction. This prevents callers that bypass HTTP ingestion from persisting malformed snapshots, credential-bearing source URLs, invalid numeric values, unsupported metadata, or timestamps outside the accepted future-skew window.
+
+Regression tests assert that a credential-bearing source URL and a non-finite TVL are rejected before PostgreSQL transaction work. CI runs `52897470084` (test commit `3eba90f`) and `52897466670` (implementation commit `f1d62b0`) both passed `verify` and `postgres-integration`, including the full test suite, typecheck, backend and Mini App builds, live PostgreSQL integration, and backup/restore verification.
+
+Validation uses the shared ingestion policy and current wall clock; this adapter-level check is defense in depth and does not replace upstream provenance checks or TON cryptographic proof verification.
