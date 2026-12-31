@@ -1,5 +1,6 @@
 import type { PoolSnapshot } from "../domain/types.js";
 import { isNewerSnapshot } from "../server/ingestion.js";
+import { isSnapshot } from "../server/validation.js";
 import type { SnapshotAcceptance, SnapshotAcceptanceStore } from "../server/snapshot-store.js";
 
 /** Minimal pg-compatible surface; keeps the core independent of a driver package. */
@@ -60,6 +61,10 @@ export class PostgresSnapshotAcceptanceStore implements SnapshotAcceptanceStore 
     });
   }
   async accept(snapshot: PoolSnapshot, maxSnapshots: number): Promise<SnapshotAcceptance> {
+    // Keep this persistence boundary safe even when called outside HTTP ingestion.
+    if (!isSnapshot(snapshot)) {
+      throw new TypeError("PostgreSQL snapshot acceptance requires a valid normalized pool snapshot");
+    }
     if (!Number.isSafeInteger(maxSnapshots) || maxSnapshots < 1) {
       throw new RangeError("maxSnapshots must be a positive safe integer");
     }
