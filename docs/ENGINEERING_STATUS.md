@@ -457,3 +457,9 @@ This is validation of stored provider-reported observations and internal account
 Added `src/adapters/stonfi-v1-reserve-anomaly.ts` with focused tests. It compares two structurally verified, consecutive V1 observations and calculates absolute reserve changes in basis points using `BigInt` atomic arithmetic. The alert threshold is explicit caller policy (1–10,000 bps); equality does not trigger an alert, and percentage output is floored for display while threshold comparison remains exact.
 
 A threshold breach is diagnostic only: a large reserve move may represent a legitimate swap, liquidity addition/removal, or other on-chain activity. The result always carries `tradingAction: none`; it does not mark the snapshot invalid, infer market manipulation, or authorize ENTER/EXIT. It is not yet wired to live ingestion, dashboard alerts, or cross-provider quote validation.
+
+### Reserve diagnostic precision coverage
+
+Extended reserve-change tests for three important boundaries: a fractional-bps change whose floored display value equals the threshold but whose exact ratio exceeds it; maximum 256-bit atomic reserve values; and a one-sided reserve shock. Threshold decisions continue to use exact `BigInt` cross-multiplication. The returned integer bps fields are explicitly documented as floored display values, not exact fractional percentages.
+
+These tests validate the standalone diagnostic only. They do not establish token prices, USD value, APR, impermanent loss, manipulation, or an actionable signal.
