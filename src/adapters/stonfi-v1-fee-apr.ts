@@ -95,8 +95,19 @@ export function estimateStonV1FeeApr(input: {
     || !Number.isFinite(volume.volume24hUsd) || volume.volume24hUsd < 0
     || !Number.isSafeInteger(volume.sourceCount) || volume.sourceCount < 2
     || !Array.isArray(volume.sourceIds) || volume.sourceIds.length !== volume.sourceCount
+    || !Array.isArray(volume.sources) || volume.sources.length !== volume.sourceCount
     || volume.sourceIds.some((id) => typeof id !== "string" || id.length === 0 || id.trim() !== id)
-    || new Set(volume.sourceIds).size !== volume.sourceIds.length) {
+    || new Set(volume.sourceIds).size !== volume.sourceIds.length
+    || volume.sources.some((source) => !source || typeof source !== "object"
+      || typeof source.sourceId !== "string" || !source.sourceId.trim()
+      || source.sourceId !== source.sourceId.trim() || source.sourceId.length > 128
+      || /[\u0000-\u001f\u007f]/.test(source.sourceId)
+      || typeof source.providerGroup !== "string" || !source.providerGroup.trim()
+      || source.providerGroup !== source.providerGroup.trim() || source.providerGroup.length > 128
+      || /[\u0000-\u001f\u007f]/.test(source.providerGroup))
+    || new Set(volume.sources.map((source) => source.sourceId)).size !== volume.sources.length
+    || new Set(volume.sources.map((source) => source.providerGroup)).size !== volume.sources.length
+    || volume.sources.map((source) => source.sourceId).sort().join("\\0") !== [...volume.sourceIds].sort().join("\\0")) {
     throw new Error("Volume consensus must be internally consistent for the exact STON.fi pool ID");
   }
   const volumeStartMs = Date.parse(volume.windowStart);
