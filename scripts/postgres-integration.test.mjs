@@ -182,8 +182,10 @@ test("PostgreSQL adapter integration: locking, idempotency, rollback and restart
   } finally {
     await pool.query(`DROP TRIGGER IF EXISTS ${triggerName} ON stonfi_v1_state_heads`).catch(() => undefined);
     await pool.query(`DROP FUNCTION IF EXISTS ${functionName}()`).catch(() => undefined);
+    await newLockPromise?.catch(() => undefined);
     await currentLock?.release().catch(() => undefined);
     await formerLock?.release().catch(() => undefined);
+    await oldWriter?.close().catch(() => undefined);
     await Promise.all([first.close(), second.close()]);
     await pool.query("DELETE FROM stonfi_v1_observer_fences WHERE pool_address = $1", [poolAddress]).catch(() => undefined);
     await pool.query("DELETE FROM stonfi_v1_state_heads WHERE pool_address = $1", [poolAddress]).catch(() => undefined);
@@ -616,8 +618,7 @@ test("PostgreSQL fencing allocation waits for an in-flight old-token write", {
       },
     };
     formerLock = await acquireStonV1RuntimeLock(lockPool, poolAddress);
-    await formerRepository.close();
-    const oldWriter = new PostgresStonV1StateRepository(pool, {
+    oldWriter = new PostgresStonV1StateRepository(pool, {
       poolAddress,
       historyLimit: 4,
       fencingToken: formerLock.fencingToken,
@@ -657,7 +658,8 @@ test("PostgreSQL fencing allocation waits for an in-flight old-token write", {
     // Simulate loss of the old lock session while its independent write transaction is still active.
     await formerLock.release();
     let allocationSettled = false;
-    const newLockPromise = acquireStonV1RuntimeLock(lockPool, poolAddress).then((lock) => {
+    newLockPromise = acquireStonV1RuntimeLock(lockPool, poolAddress).then((lock) => {
+      currentLock = lock;
       allocationSettled = true;
       return lock;
     }, (error) => {
