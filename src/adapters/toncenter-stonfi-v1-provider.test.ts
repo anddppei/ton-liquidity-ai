@@ -218,6 +218,17 @@ test("TON Center provider rejects malformed stack entries and invalid configurat
   assert.throws(() => createTonCenterStonV1ReadProvider({
     baseUrl: "http://toncenter.com/api/v2",
   }), /HTTPS/);
+  for (const baseUrl of [
+    "https://user:password@toncenter.com/api/v2",
+    "https://toncenter.com/api/v2?api_key=secret",
+    "https://toncenter.com/api/v2#credential-fragment",
+  ]) {
+    assert.throws(
+      () => createTonCenterStonV1ReadProvider({ baseUrl }),
+      /without credentials, query, or fragment/,
+      `unsafe TON Center base URL must be rejected: ${baseUrl}`,
+    );
+  }
   assert.throws(() => createTonCenterStonV1ReadProvider({ timeoutMs: 99 }), /timeoutMs/);
 });
 
