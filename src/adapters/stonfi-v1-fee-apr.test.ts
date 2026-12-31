@@ -28,7 +28,7 @@ const valuation = {
   valuationMethod: "verified-v1-reserves-times-independent-median-prices",
 } satisfies StonV1PoolUsdValuation;
 const volume = {
-  status: "ready", poolId: "canonical-pool-1", dex: "stonfi", volume24hUsd: 100_000,
+  status: "ready", poolId: "canonical-pool-1", trustedSources: [{ sourceId: "a", providerGroup: "group-a" }, { sourceId: "b", providerGroup: "group-b" }, { sourceId: "c", providerGroup: "group-c" }], dex: "stonfi", volume24hUsd: 100_000,
   sourceCount: 3, sourceIds: ["a", "b", "c"],
   sources: [{ sourceId: "a", providerGroup: "group-a" }, { sourceId: "b", providerGroup: "group-b" }, { sourceId: "c", providerGroup: "group-c" }],
   windowStart: "2026-12-26T12:59:00.000Z", windowEnd: observedAt,
@@ -55,7 +55,7 @@ test("rejects cross-pool valuation, wrong DEX or volume identity", () => {
     volume: { ...volume, dex: "dedust" }, maxTimestampSkewMs: 1_000,
   }), /exact STON.fi pool ID/);
   assert.throws(() => estimateStonV1FeeApr({
-    poolId: "different-pool", pool, valuation, volume, maxTimestampSkewMs: 1_000,
+    poolId: "different-pool", trustedSources: [{ sourceId: "a", providerGroup: "group-a" }, { sourceId: "b", providerGroup: "group-b" }, { sourceId: "c", providerGroup: "group-c" }], pool, valuation, volume, maxTimestampSkewMs: 1_000,
   }), /exact STON.fi pool ID/);
 });
 
@@ -157,4 +157,15 @@ test("rejects internally inconsistent volume consensus before annualization", ()
     poolId: "canonical-pool-1", pool, valuation,
     volume: { ...volume, sourceCount: 4 }, maxTimestampSkewMs: 1_000,
   }), /internally consistent/);
+});
+
+\ntest("requires the operator registry to match STON.fi volume provenance", () => {
+  const trustedSources = [{ sourceId: "a", providerGroup: "group-a" },
+    { sourceId: "b", providerGroup: "group-b" }, { sourceId: "c", providerGroup: "group-c" }];
+  assert.throws(() => estimateStonV1FeeApr({
+    poolId: "canonical-pool-1", trustedSources, pool, valuation,
+    volume: { ...volume, sources: volume.sources.map((source, index) =>
+      index === 0 ? { ...source, providerGroup: "forged-group" } : source) },
+    maxTimestampSkewMs: 1_000,
+  }), /trusted registry/);
 });
