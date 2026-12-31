@@ -108,7 +108,7 @@ test("PostgreSQL adapter integration: locking, idempotency, rollback and restart
     await pool.query(`
       CREATE OR REPLACE FUNCTION ${functionName}() RETURNS trigger LANGUAGE plpgsql AS $$
       BEGIN
-        IF NEW.pool_address = TG_ARGV[0] AND NEW.masterchain_seqno = 102 THEN
+        IF NEW.pool_address = TG_ARGV[0] AND NEW.masterchain_seqno = 103 THEN
           RAISE EXCEPTION 'integration test forced head write failure';
         END IF;
         RETURN NEW;
@@ -118,7 +118,7 @@ test("PostgreSQL adapter integration: locking, idempotency, rollback and restart
     await pool.query(`CREATE TRIGGER ${triggerName} BEFORE INSERT OR UPDATE ON stonfi_v1_state_heads
       FOR EACH ROW EXECUTE FUNCTION ${functionName}(\$tag$${poolAddress}$tag$)`);
 
-    await assert.rejects(first.append(state(102, 2, "c")), /integration test forced head write failure/);
+    await assert.rejects(first.append(state(103, 4, "f")), /integration test forced head write failure/);
     const rolledBack = await pool.query(
       "SELECT count(*)::int AS count FROM stonfi_v1_state_history WHERE pool_address = $1 AND masterchain_seqno = 103",
       [poolAddress],
@@ -129,10 +129,10 @@ test("PostgreSQL adapter integration: locking, idempotency, rollback and restart
     await pool.query(`DROP FUNCTION IF EXISTS ${functionName}()`);
 
     const restarted = new PostgresStonV1StateRepository(pool, { poolAddress, historyLimit: 2 });
-    assert.equal((await restarted.latest())?.masterchainAnchor.seqno, 101);
+    assert.equal((await restarted.latest())?.masterchainAnchor.seqno, 102);
     assert.deepEqual(
       (await restarted.list()).map((item) => item.masterchainAnchor.seqno),
-      [100, 101],
+      [101, 102],
     );
     await restarted.close();
   } finally {
