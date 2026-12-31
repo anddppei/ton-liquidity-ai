@@ -591,11 +591,8 @@ test("PostgreSQL fencing allocation waits for an in-flight old-token write", {
   let gateClient;
   let formerLock;
   let currentLock;
-  const formerRepository = new PostgresStonV1StateRepository(pool, {
-    poolAddress,
-    historyLimit: 4,
-    fencingToken: "1",
-  });
+  let oldWriter;
+  let newLockPromise;
   const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
   try {
@@ -707,8 +704,10 @@ test("PostgreSQL fencing allocation waits for an in-flight old-token write", {
     }
     await pool.query(`DROP TRIGGER IF EXISTS ${triggerName} ON stonfi_v1_state_history`).catch(() => undefined);
     await pool.query(`DROP FUNCTION IF EXISTS ${functionName}()`).catch(() => undefined);
+    await newLockPromise?.catch(() => undefined);
     await currentLock?.release().catch(() => undefined);
     await formerLock?.release().catch(() => undefined);
+    await oldWriter?.close().catch(() => undefined);
     await pool.query("DELETE FROM stonfi_v1_state_heads WHERE pool_address = $1", [poolAddress]).catch(() => undefined);
     await pool.query("DELETE FROM stonfi_v1_state_history WHERE pool_address = $1", [poolAddress]).catch(() => undefined);
     await pool.query("DELETE FROM stonfi_v1_observer_fences WHERE pool_address = $1", [poolAddress]).catch(() => undefined);
