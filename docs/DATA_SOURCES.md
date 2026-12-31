@@ -51,3 +51,10 @@ Sources:
 - DeDust volatile vs stable-swap curves: https://docs.dedust.io/docs/concepts
 - TONCO position-specific APR: https://docs.tonco.io/en/liquidity-providing-tutorial/how-apr-is-calculated.html
 - TONCO out-of-range behavior: https://docs.tonco.io/en/liquidity-providing-tutorial/adding-liquidity.html
+
+
+## Independent volume-source registry
+
+The pool-volume consensus adapter requires an operator-maintained `trustedSources` registry. Each entry binds one canonical `sourceId` to one operator-assigned `providerGroup`; an observation is accepted only when both values exactly match that registry. Provider groups must represent genuinely independent data ownership or infrastructure, not merely different URLs, API keys, endpoints, or brand names. Multiple endpoints backed by the same upstream indexer belong to one group and cannot count as separate confirmations.
+
+The consensus result carries the validated `sources` provenance records alongside `sourceIds`. Both the generic fee-APR calculator and the STON.fi V1 integration re-check the source IDs, group uniqueness, and consistency between the two arrays at their public calculation boundaries. Hand-built or mutated consensus objects that omit this provenance are rejected. The registry is configuration supplied by the operator; it is not inferred from observation claims. If the independence relationship cannot be established, do not count the sources as independent and return NO ACTION.
