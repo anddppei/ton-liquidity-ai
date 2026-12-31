@@ -184,7 +184,7 @@ export async function initializeStonV1ObservationRuntime(input: {
         await runtimeLock.assertHeld();
         return observeStonV1PoolOnce({
         provider,
-        repository,
+        repository: stateRepository,
         poolAddress: config.poolAddress,
         expectedToken0Master: config.token0Master,
         expectedToken1Master: config.token1Master,
@@ -195,7 +195,7 @@ export async function initializeStonV1ObservationRuntime(input: {
         });
       },
       readHealth: (nowMs) => assessStonV1ObservationHealth({
-        repository,
+        repository: stateRepository,
         nowMs,
         maxAgeMs: config.maxAgeMs,
       }),
