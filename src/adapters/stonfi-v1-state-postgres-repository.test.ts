@@ -32,6 +32,7 @@ class MemoryPgPool implements StonV1SqlPool {
   head: number | undefined;
   failHeadWrite = false;
   failRollback = false;
+  fencingToken = "1";
   releasedWithError: Error[] = [];
   activeTransactions = 0;
   lockAcquisitions = 0;
@@ -74,6 +75,9 @@ class MemoryPgPool implements StonV1SqlPool {
           unlock = release;
           this.lockAcquisitions += 1;
           return { rows: [], rowCount: 1 };
+        }
+        if (sql.startsWith("SELECT fencing_token::text")) {
+          return { rows: [{ fencing_token: this.fencingToken }] as unknown as T[], rowCount: 1 };
         }
         if (sql.startsWith("SELECT state FROM stonfi_v1_state_history") && sql.includes("masterchain_seqno = $2")) {
           const item = this.rows.find((row) => row.poolAddress === values[0] && row.masterchainAnchor.seqno === Number(values[1]));
@@ -128,6 +132,40 @@ class MemoryPgPool implements StonV1SqlPool {
     };
   }
 }
+
+test("fencing token rejects a former observer after a newer token is issued", async () => {
+  const pool = new MemoryPgPool();
+  const former = new PostgresStonV1StateRepository(pool, {
+    poolAddress: "pool-address", fencingToken: "41",
+  });
+  const current = new PostgresStonV1StateRepository(pool, {
+    poolAddress: "pool-address", fencingToken: "42",
+  });
+
+  await former.append(state(100, 0, "a"));
+  pool.fencingToken = "42";
+  await assert.rejects(
+    former.append(state(101, 1, "b")),
+    /fencing token is stale or unavailable/,
+  );
+  assert.deepEqual(pool.rows.map((item) => item.masterchainAnchor.seqno), [100]);
+
+  await current.append(state(101, 1, "b"));
+  assert.deepEqual(pool.rows.map((item) => item.masterchainAnchor.seqno), [100, 101]);
+  await Promise.all([former.close(), current.close()]);
+});
+
+test("repository validates fencing token as a positive PostgreSQL bigint", () => {
+  const pool = new MemoryPgPool();
+  assert.throws(
+    () => new PostgresStonV1StateRepository(pool, { poolAddress: "pool-address", fencingToken: "0" }),
+    /positive PostgreSQL bigint/,
+  );
+  assert.throws(
+    () => new PostgresStonV1StateRepository(pool, { poolAddress: "pool-address", fencingToken: "9223372036854775808" }),
+    /positive PostgreSQL bigint/,
+  );
+});
 
 test("commits validated state, updates head, and returns defensive retained history", async () => {
   const pool = new MemoryPgPool();
