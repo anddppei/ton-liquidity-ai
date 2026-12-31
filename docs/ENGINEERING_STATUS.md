@@ -493,3 +493,7 @@ Read path: `PostgresStonV1StateRepository.listReserveDiagnostics(limit = 100)` r
 `PostgresStonV1StateRepository.reconcileReserveDiagnostics(thresholdBps)` now rebuilds missing reserve diagnostics from every adjacent pair in the currently retained, validated state window. It uses the same deterministic pool/seqno event IDs and idempotent insert path: the result reports transitions checked, newly inserted events, and exact existing replays. Re-running is safe and is covered by unit and real PostgreSQL integration tests.
 
 Recovery is intentionally bounded by state-history retention: it can repair a crash between snapshot commit and diagnostic commit only while both observations in that transition remain retained. It does not claim lifetime recovery and is not yet automatically scheduled. Call it during an operator-controlled recovery/startup task after applying the diagnostic schema; select and retain the same configured threshold policy used by the observation pipeline.
+
+### Observation health storage availability
+
+The retained-history health assessor now distinguishes a repository read failure (`unavailable`) from malformed or invalid retained observations (`invalid_data`). Both remain fail-closed and prevent a healthy classification, but operators can distinguish a storage outage from data-integrity failure without exposing database error text. A malformed runtime return value remains `invalid_data`.
