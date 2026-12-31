@@ -439,3 +439,52 @@ test("HTTP server process restart restores PostgreSQL snapshots and remains pape
     await admin.end();
   }
 });
+
+
+test("PostgreSQL reserve diagnostics: idempotency and retention independent durability", {
+  skip: !databaseUrl || !Pool,
+}, async () => {
+  const pool = new Pool({ connectionString: databaseUrl, max: 3 });
+  const poolAddress = `${process.env.TEST_POOL_ADDRESS}-diagnostics`;
+  const repository = new PostgresStonV1StateRepository(pool, { poolAddress, historyLimit: 1 });
+  const schema = await readFile(new URL("../docs/postgres-stonfi-v1-state-schema.sql", import.meta.url), "utf8");
+  const withPool = (seqno, second, rootByte) => {
+    const value = state(seqno, second, rootByte);
+    value.poolAddress = poolAddress;
+    value.token0WalletAudit.ownerAddress = poolAddress;
+    value.token1WalletAudit.ownerAddress = poolAddress;
+    return value;
+  };
+  try {
+    await pool.query(schema);
+    await pool.query("DELETE FROM stonfi_v1_reserve_diagnostics WHERE pool_address = $1", [poolAddress]);
+    await pool.query("DELETE FROM stonfi_v1_state_heads WHERE pool_address = $1", [poolAddress]);
+    await pool.query("DELETE FROM stonfi_v1_state_history WHERE pool_address = $1", [poolAddress]);
+    await repository.append(withPool(100, 0, "a"));
+    await repository.append(withPool(101, 1, "b"));
+    const diagnostic = {
+      eventId: `${poolAddress}:100:101`, status: "threshold_exceeded", thresholdBps: 100,
+      previousSeqno: 100, currentSeqno: 101, elapsedMs: 5000,
+      reserve0DeltaRaw: "-20", reserve1DeltaRaw: "30",
+      reserve0ChangeBps: 200, reserve1ChangeBps: 150, tradingAction: "none",
+    };
+    assert.equal(await repository.recordReserveDiagnostic(diagnostic), "inserted");
+    assert.equal(await repository.recordReserveDiagnostic(structuredClone(diagnostic)), "existing");
+    await assert.rejects(repository.recordReserveDiagnostic({ ...diagnostic, reserve0DeltaRaw: "-21" }), /conflicting STON.fi V1 reserve diagnostic/);
+    await repository.append(withPool(102, 2, "c"));
+    const retainedStates = await repository.list();
+    assert.deepEqual(retainedStates.map((item) => item.masterchainAnchor.seqno), [102]);
+    const retainedDiagnostic = await pool.query(
+      "SELECT diagnostic FROM stonfi_v1_reserve_diagnostics WHERE pool_address = $1 AND event_id = $2",
+      [poolAddress, diagnostic.eventId],
+    );
+    assert.equal(retainedDiagnostic.rows.length, 1, "diagnostics must outlive pruned state snapshots");
+    assert.deepEqual(retainedDiagnostic.rows[0].diagnostic, diagnostic);
+  } finally {
+    await repository.close();
+    await pool.query("DELETE FROM stonfi_v1_reserve_diagnostics WHERE pool_address = $1", [poolAddress]).catch(() => undefined);
+    await pool.query("DELETE FROM stonfi_v1_state_heads WHERE pool_address = $1", [poolAddress]).catch(() => undefined);
+    await pool.query("DELETE FROM stonfi_v1_state_history WHERE pool_address = $1", [poolAddress]).catch(() => undefined);
+    await pool.end();
+  }
+});
