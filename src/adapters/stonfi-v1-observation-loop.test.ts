@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { observeStonV1PoolOnce } from "./stonfi-v1-observation-loop.js";
 import type { StonV1PoolStateProvider } from "./stonfi-v1-pool-state.js";
 import type { StonV1StateRepository } from "./stonfi-v1-state-repository.js";
+import type { StonV1VerifiedPoolState } from "./stonfi-v1-pool-state.js";
 
 const anchor = { seqno: 42, rootHash: "ab".repeat(32) };
 const poolData = {
@@ -184,5 +185,83 @@ test("repository head read failure blocks append", async () => {
     stage: "persist",
     code: "repository_write_failed",
   });
+  assert.equal(appendCalls, 0);
+});
+
+
+function previousState(): StonV1VerifiedPoolState {
+  return {
+    dex: "stonfi", version: "v1", poolAddress: "pool",
+    observedAt: "2026-12-27T12:59:55.000Z",
+    source: "https://toncenter.com/api/v2",
+    masterchainAnchor: { seqno: 41, rootHash: "aa".repeat(32) },
+    reserve0Raw: "100000", reserve1Raw: "200000",
+    token0WalletAddress: "wallet-0", token1WalletAddress: "wallet-1",
+    lpFeeRaw: "20", protocolFeeRaw: "5", referralFeeRaw: "3", lpFeeRate: 0.002,
+    protocolFeeAddress: "protocol", collectedProtocolFee0Raw: "0", collectedProtocolFee1Raw: "9",
+    token0WalletAudit: { walletAddress: "wallet-0", ownerAddress: "pool", jettonMasterAddress: "master-0", balanceRaw: "100000" },
+    token1WalletAudit: { walletAddress: "wallet-1", ownerAddress: "pool", jettonMasterAddress: "master-1", balanceRaw: "2000009" },
+    token0BalanceReconciliation: { status: "matched", reserveRaw: "100000", collectedProtocolFeeRaw: "0", expectedWalletBalanceRaw: "100000", observedWalletBalanceRaw: "100000" },
+    token1BalanceReconciliation: { status: "matched", reserveRaw: "200000", collectedProtocolFeeRaw: "9", expectedWalletBalanceRaw: "2000009", observedWalletBalanceRaw: "2000009" },
+  };
+}
+
+test("emits a reserve diagnostic only after a matching committed transition", async () => {
+  const result = await observeStonV1PoolOnce({
+    ...input,
+    provider: makeProvider(),
+    reserveChangeThresholdBps: 100,
+    repository: makeRepository({
+      latest: async () => previousState(),
+      append: async () => ({
+        status: "accepted", poolAddress: "pool", source: "https://toncenter.com/api/v2",
+        previousSeqno: 41, currentSeqno: 42, seqnoDelta: 1, elapsedMs: 5000,
+        reserve0DeltaRaw: "900000", reserve1DeltaRaw: "1800000",
+        token0Master: "master-0", token1Master: "master-1",
+      }),
+    }),
+  });
+  assert.equal(result.accepted, true);
+  if (!result.accepted) return;
+  assert.equal(result.reserveDiagnostic?.status, "threshold_exceeded");
+  assert.equal(result.reserveDiagnostic?.eventId, "pool:41:42");
+  assert.equal(result.reserveDiagnostic?.tradingAction, "none");
+});
+
+test("does not emit reserve diagnostics for exact replay or a stale pre-read head", async () => {
+  const replay = await observeStonV1PoolOnce({
+    ...input, provider: makeProvider(), reserveChangeThresholdBps: 100,
+    repository: makeRepository({ latest: async () => previousState(), append: async () => undefined }),
+  });
+  assert.equal(replay.accepted, true);
+  if (replay.accepted) assert.equal(replay.reserveDiagnostic, null);
+
+  const stale = await observeStonV1PoolOnce({
+    ...input, provider: makeProvider(), reserveChangeThresholdBps: 100,
+    repository: makeRepository({
+      latest: async () => ({ ...previousState(), masterchainAnchor: { seqno: 40, rootHash: "bb".repeat(32) } }),
+      append: async () => ({
+        status: "accepted", poolAddress: "pool", source: "https://toncenter.com/api/v2",
+        previousSeqno: 41, currentSeqno: 42, seqnoDelta: 1, elapsedMs: 5000,
+        reserve0DeltaRaw: "900000", reserve1DeltaRaw: "1800000",
+        token0Master: "master-0", token1Master: "master-1",
+      }),
+    }),
+  });
+  assert.equal(stale.accepted, true);
+  if (stale.accepted) assert.equal(stale.reserveDiagnostic, null);
+});
+
+test("rejects an invalid reserve diagnostic threshold before reading or writing", async () => {
+  let providerCalls = 0;
+  let appendCalls = 0;
+  const result = await observeStonV1PoolOnce({
+    ...input,
+    provider: makeProvider({ getMasterchainAnchor: async () => { providerCalls += 1; return { ...anchor }; } }),
+    repository: makeRepository({ append: async () => { appendCalls += 1; return undefined; } }),
+    reserveChangeThresholdBps: 0,
+  });
+  assert.deepEqual(result, { accepted: false, stage: "configuration", code: "invalid_reserve_threshold" });
+  assert.equal(providerCalls, 0);
   assert.equal(appendCalls, 0);
 });
