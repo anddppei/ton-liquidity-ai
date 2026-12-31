@@ -45,21 +45,54 @@ export default function App() {
     window.Telegram?.WebApp?.ready();
     window.Telegram?.WebApp?.expand();
     let active = true;
+    let timer: number | undefined;
+    let controller: AbortController | undefined;
+    let failures = 0;
+    const schedule = (delayMs: number) => {
+      if (!active) return;
+      if (timer !== undefined) window.clearTimeout(timer);
+      timer = window.setTimeout(() => { void load(); }, delayMs);
+    };
     const load = async () => {
+      if (!active || controller) return;
+      const requestController = new AbortController();
+      controller = requestController;
+      const timeout = window.setTimeout(() => requestController.abort(), 8_000);
       try {
-        const response = await fetch(`${API}/api/dashboard`, { cache: "no-store" });
+        const response = await fetch(`${API}/api/dashboard`, { cache: "no-store", signal: requestController.signal });
         if (!response.ok) throw new Error(`API HTTP ${response.status}`);
         const data = await response.json() as Dashboard;
-        if (active) { setDashboard(data); setError(""); }
+        if (!data || data.mode !== "paper" || data.executionEnabled !== false || !Array.isArray(data.assessments)
+          || !Array.isArray(data.openPaperPositions) || !data.dataFreshness) {
+          throw new Error("Invalid dashboard response");
+        }
+        if (active) {
+          setDashboard(data);
+          setError("");
+          failures = 0;
+        }
       } catch (e) {
-        if (active) setError(e instanceof Error ? e.message : "API unavailable");
+        if (active && !requestController.signal.aborted) {
+          setError(e instanceof Error ? e.message : "API unavailable");
+        } else if (active) {
+          setError("API request timed out");
+        }
+        failures = Math.min(failures + 1, 4);
       } finally {
-        if (active) setLoading(false);
+        window.clearTimeout(timeout);
+        if (controller === requestController) controller = undefined;
+        if (active) {
+          setLoading(false);
+          schedule(failures === 0 ? 30_000 : Math.min(5_000 * (2 ** (failures - 1)), 60_000));
+        }
       }
     };
     void load();
-    const timer = window.setInterval(load, 30_000);
-    return () => { active = false; window.clearInterval(timer); };
+    return () => {
+      active = false;
+      if (timer !== undefined) window.clearTimeout(timer);
+      controller?.abort();
+    };
   }, []);
 
   return (
