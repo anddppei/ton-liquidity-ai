@@ -135,6 +135,7 @@ class MemoryPgPool implements StonV1SqlPool {
 
 test("fencing token rejects a former observer after a newer token is issued", async () => {
   const pool = new MemoryPgPool();
+  pool.fencingToken = "41";
   const former = new PostgresStonV1StateRepository(pool, {
     poolAddress: "pool-address", fencingToken: "41",
   });
