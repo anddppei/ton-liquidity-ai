@@ -227,8 +227,10 @@ export async function readVerifiedStonV1PoolState(input: {
     provider.getLpWalletData(state.token1WalletAddress, seqno),
   ]);
   for (const [name, read] of [["token0 wallet", token0Read], ["token1 wallet", token1Read]] as const) {
-    if (read.anchor.seqno !== state.masterchainAnchor.seqno
-      || read.anchor.rootHash !== state.masterchainAnchor.rootHash) {
+    if (!Number.isSafeInteger(read.anchor.seqno)
+      || read.anchor.seqno !== state.masterchainAnchor.seqno
+      || typeof read.anchor.rootHash !== "string"
+      || canonicalMasterchainRootHash(read.anchor.rootHash) !== state.masterchainAnchor.rootHash) {
       throw new Error(`${name} was not read at the pinned masterchain anchor`);
     }
   }
