@@ -107,6 +107,24 @@ test("rejects fee-rate drift from the raw on-chain LP fee and broken wallet acco
   }), /wallet balance does not reconcile/);
 });
 
+test("rejects forged volume windows and inconsistent observation metadata", () => {
+  const base = {
+    poolId: "canonical-pool-1", pool, valuation, volume, maxTimestampSkewMs: 1_000,
+  };
+  assert.throws(() => estimateStonV1FeeApr({
+    ...base,
+    volume: { ...volume, windowStart: "2026-12-27T12:58:00.000Z" },
+  }), /Volume consensus window, observation range or deviation is invalid/);
+  assert.throws(() => estimateStonV1FeeApr({
+    ...base,
+    volume: { ...volume, oldestObservedAt: "2026-12-27T13:01:00.000Z" },
+  }), /Volume consensus window, observation range or deviation is invalid/);
+  assert.throws(() => estimateStonV1FeeApr({
+    ...base,
+    volume: { ...volume, maxDeviationFraction: 1.5 },
+  }), /Volume consensus window, observation range or deviation is invalid/);
+});
+
 test("rejects internally inconsistent volume consensus before annualization", () => {
   assert.throws(() => estimateStonV1FeeApr({
     poolId: "canonical-pool-1", pool, valuation,
