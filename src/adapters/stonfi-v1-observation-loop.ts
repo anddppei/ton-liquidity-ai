@@ -20,8 +20,8 @@ export type StonV1ObservationResult =
     }
   | {
       accepted: false;
-      stage: "read" | "identity" | "persist";
-      code: "provider_read_failed" | "pool_identity_mismatch" | "repository_write_failed";
+      stage: "read" | "identity" | "persist" | "configuration";
+      code: "provider_read_failed" | "pool_identity_mismatch" | "repository_write_failed" | "invalid_reserve_threshold";
     };
 
 /**
@@ -47,7 +47,7 @@ export async function observeStonV1PoolOnce(input: {
   if (input.reserveChangeThresholdBps !== undefined
     && (!Number.isSafeInteger(input.reserveChangeThresholdBps)
       || input.reserveChangeThresholdBps < 1 || input.reserveChangeThresholdBps > 10_000)) {
-    return { accepted: false, stage: "identity", code: "pool_identity_mismatch" };
+    return { accepted: false, stage: "configuration", code: "invalid_reserve_threshold" };
   }
   let state;
   try {
