@@ -91,9 +91,24 @@ export function estimateStonV1FeeApr(input: {
   if (volume.status !== "ready" || volume.dex !== "stonfi" || volume.poolId !== input.poolId
     || !Number.isFinite(volume.volume24hUsd) || volume.volume24hUsd < 0
     || !Number.isSafeInteger(volume.sourceCount) || volume.sourceCount < 2
-    || volume.sourceIds.length !== volume.sourceCount
+    || !Array.isArray(volume.sourceIds) || volume.sourceIds.length !== volume.sourceCount
+    || volume.sourceIds.some((id) => typeof id !== "string" || id.length === 0 || id.trim() !== id)
     || new Set(volume.sourceIds).size !== volume.sourceIds.length) {
     throw new Error("Volume consensus must be internally consistent for the exact STON.fi pool ID");
+  }
+  const volumeStartMs = Date.parse(volume.windowStart);
+  const volumeEndMs = Date.parse(volume.windowEnd);
+  const oldestVolumeObservationMs = Date.parse(volume.oldestObservedAt);
+  const newestVolumeObservationMs = Date.parse(volume.newestObservedAt);
+  if (![volumeStartMs, volumeEndMs, oldestVolumeObservationMs, newestVolumeObservationMs].every(Number.isFinite)
+    || volumeEndMs <= volumeStartMs
+    || Math.abs((volumeEndMs - volumeStartMs) - 86_400_000) > 60_000
+    || oldestVolumeObservationMs > newestVolumeObservationMs
+    || newestVolumeObservationMs < volumeEndMs - 60_000
+    || oldestVolumeObservationMs > volumeEndMs + input.maxTimestampSkewMs
+    || !Number.isFinite(volume.maxDeviationFraction) || volume.maxDeviationFraction < 0
+    || volume.maxDeviationFraction >= 1) {
+    throw new Error("Volume consensus window, observation range or deviation is invalid");
   }
 
   if (!/^(0|[1-9]\d*)$/.test(pool.lpFeeRaw)) {
