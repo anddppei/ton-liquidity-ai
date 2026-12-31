@@ -132,10 +132,13 @@ test("STON.fi runtime detects loss or replacement of its advisory-lock session",
         if (sql.includes("RETURNING fencing_token")) {
           return { rows: [{ fencing_token: "8" }] as unknown as Row[], rowCount: 1 };
         }
-        checks += 1;
-        if (sql.includes("pg_advisory_unlock")) {
-          return { rows: [{ released: true }] as unknown as Row[], rowCount: 1 };
+        if (sql === "BEGIN" || sql === "COMMIT") {
+          return { rows: [], rowCount: null };
         }
+        if (sql.includes("pg_advisory_unlock")) {
+          return { rows: [{ released: false }] as unknown as Row[], rowCount: 1 };
+        }
+        checks += 1;
         return { rows: [{ backend_pid: 999 }] as unknown as Row[], rowCount: 1 };
       },
       release: () => { releases += 1; },
