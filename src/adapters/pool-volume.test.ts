@@ -26,7 +26,7 @@ test("rejects insufficient, untrusted, duplicate or wrong-pool observations", ()
   assert.throws(() => assessPoolVolumeConsensus(observations.map((x, i) => i === 0 ? { ...x, sourceId: "unknown" } : x), policy), /not trusted/);
   assert.throws(() => assessPoolVolumeConsensus(observations.map((x, i) => i === 0 ? { ...x, poolId: "other" } : x), policy), /pool identity/);
   assert.throws(() => assessPoolVolumeConsensus(observations.map((x, i) => i === 2 ? { ...x, providerGroup: "group-a" } : x), policy), /not trusted/);
-  assert.throws(() => assessPoolVolumeConsensus(observations, { ...policy, trustedSources: policy.trustedSources.map((source) => source.sourceId === "c" ? { ...source, providerGroup: "group-a" } : source) }), /distinct source IDs and provider groups/);
+  assert.throws(() => assessPoolVolumeConsensus(observations.map((item, index) => index === 2 ? { ...item, providerGroup: "group-a" } : item), { ...policy, trustedSources: policy.trustedSources.map((source) => source.sourceId === "c" ? { ...source, providerGroup: "group-a" } : source) }), /distinct source IDs and provider groups/);
 });
 
 test("rejects stale, mismatched and malformed 24h windows", () => {
