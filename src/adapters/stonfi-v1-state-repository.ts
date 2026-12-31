@@ -1,5 +1,6 @@
 import type { StonV1VerifiedPoolState } from "./stonfi-v1-pool-state.js";
 import type { StonV1StateTransition } from "./stonfi-v1-state-sequence.js";
+import type { StonV1ReserveChangeDiagnostic } from "./stonfi-v1-reserve-anomaly.js";
 
 /**
  * Async persistence boundary for one STON.fi V1 pool's verified observations.
@@ -22,6 +23,8 @@ import type { StonV1StateTransition } from "./stonfi-v1-state-sequence.js";
  */
 export interface StonV1StateRepository {
   append(state: StonV1VerifiedPoolState): Promise<StonV1StateTransition | undefined>;
+  /** Optional durable, idempotent diagnostic sink; implementations may omit it. */
+  recordReserveDiagnostic?(diagnostic: StonV1ReserveChangeDiagnostic): Promise<"inserted" | "existing">;
   latest(): Promise<StonV1VerifiedPoolState | undefined>;
   list(): Promise<StonV1VerifiedPoolState[]>;
   close(): Promise<void>;
