@@ -159,7 +159,8 @@ test("rejects internally inconsistent volume consensus before annualization", ()
   }), /internally consistent/);
 });
 
-\ntest("requires the operator registry to match STON.fi volume provenance", () => {
+
+test("requires the operator registry to match STON.fi volume provenance", () => {
   const trustedSources = [{ sourceId: "a", providerGroup: "group-a" },
     { sourceId: "b", providerGroup: "group-b" }, { sourceId: "c", providerGroup: "group-c" }];
   assert.throws(() => estimateStonV1FeeApr({
