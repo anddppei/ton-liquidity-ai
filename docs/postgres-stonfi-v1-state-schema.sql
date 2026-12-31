@@ -71,7 +71,8 @@ CREATE TABLE IF NOT EXISTS stonfi_v1_reserve_diagnostics (
   CONSTRAINT stonfi_v1_reserve_diagnostics_pk PRIMARY KEY (pool_address, event_id),
   CONSTRAINT stonfi_v1_reserve_diagnostics_transition_uq UNIQUE (pool_address, previous_seqno, current_seqno),
   CONSTRAINT stonfi_v1_reserve_diagnostics_payload_identity CHECK ((
-    diagnostic ->> 'eventId' = event_id
+    event_id = pool_address || ':' || previous_seqno::text || ':' || current_seqno::text
+    AND diagnostic ->> 'eventId' = event_id
     AND (diagnostic ->> 'previousSeqno')::bigint = previous_seqno
     AND (diagnostic ->> 'currentSeqno')::bigint = current_seqno
     AND diagnostic ->> 'status' = status
