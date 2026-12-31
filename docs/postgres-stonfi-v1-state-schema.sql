@@ -2,6 +2,14 @@
 -- Apply once through the deployment's migration process before enabling this adapter.
 -- Application validation remains authoritative; SQL constraints are defense in depth.
 
+-- Monotonic fencing tokens prevent a former observer from committing after
+-- a replacement observer has acquired the session advisory lock.
+CREATE TABLE IF NOT EXISTS stonfi_v1_observer_fences (
+  pool_address text PRIMARY KEY CHECK (length(pool_address) BETWEEN 1 AND 256),
+  fencing_token bigint NOT NULL CHECK (fencing_token > 0),
+  updated_at timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+
 CREATE TABLE IF NOT EXISTS stonfi_v1_state_history (
   pool_address text NOT NULL CHECK (length(pool_address) BETWEEN 1 AND 256),
   masterchain_seqno bigint NOT NULL CHECK (masterchain_seqno >= 0),
@@ -50,10 +58,19 @@ CREATE TABLE IF NOT EXISTS stonfi_v1_state_heads (
 -- 5. COMMIT. The head row is protected by its foreign key from being pruned.
 --
 -- Grant the runtime role SELECT/INSERT on history and SELECT/INSERT/UPDATE on
--- heads. Do not grant UPDATE/DELETE on history to the application role.
+-- heads, plus SELECT/INSERT/UPDATE on stonfi_v1_observer_fences. Do not grant
+-- UPDATE/DELETE on history to the application role.
 -- Retention is performed by the repository transaction while holding the
 -- per-pool advisory lock. list() returns retained rows oldest-first.
 --
+-- While holding the session advisory lock, each observer increments the
+-- fencing token in a short transaction and retains the returned bigint as text.
+-- Every state/diagnostic write transaction takes FOR SHARE on this row and
+-- compares its token before modifying data. The row lock serializes token
+-- advancement with in-flight writes: an old token cannot commit after a newer
+-- token has been issued. Do not reset or delete fencing rows during routine
+-- cleanup; doing so could allow token reuse.
+
 -- This stores provider-reported claims. It does not authenticate RPC providers,
 -- prove TON state, establish masterchain finality, or handle reorg ancestry.
 
