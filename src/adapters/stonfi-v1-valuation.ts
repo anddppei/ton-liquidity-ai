@@ -23,6 +23,27 @@ export interface StonV1PoolValuationPolicy {
   maxObservationSkewMs: number;
 }
 
+function verifyPriceConsensus(price: TokenUsdPriceConsensus, label: string): void {
+  if (!Number.isFinite(price.priceUsd) || price.priceUsd <= 0) {
+    throw new RangeError(`${label} consensus price must be finite and positive`);
+  }
+  if (!Number.isSafeInteger(price.sourceCount) || price.sourceCount < 2
+    || !Array.isArray(price.sourceIds) || price.sourceIds.length !== price.sourceCount
+    || price.sourceIds.some((id) => typeof id !== "string" || id.length === 0)
+    || new Set(price.sourceIds).size !== price.sourceIds.length) {
+    throw new Error(`${label} price consensus source accounting is inconsistent`);
+  }
+  if (!Number.isFinite(price.maxDeviationFraction) || price.maxDeviationFraction < 0
+    || price.maxDeviationFraction >= 1) {
+    throw new RangeError(`${label} price consensus deviation is invalid`);
+  }
+  const oldest = Date.parse(price.oldestObservedAt);
+  const newest = Date.parse(price.newestObservedAt);
+  if (!Number.isFinite(oldest) || !Number.isFinite(newest) || oldest > newest) {
+    throw new Error(`${label} price consensus observation window is invalid`);
+  }
+}
+
 /**
  * Produces a USD valuation only from a structurally verified STON.fi V1 pool,
  * trusted metadata assessments and independent price consensus for both
@@ -46,6 +67,8 @@ export function assessStonV1PoolUsdValuation(input: {
     || token0Price.status !== "ready" || token1Price.status !== "ready") {
     throw new Error("Both tokens require ready metadata and price consensus");
   }
+  verifyPriceConsensus(token0Price, "token0");
+  verifyPriceConsensus(token1Price, "token1");
   if (token0Metadata.masterAddress !== pool.token0WalletAudit.jettonMasterAddress
     || token1Metadata.masterAddress !== pool.token1WalletAudit.jettonMasterAddress
     || token0Price.masterAddress !== token0Metadata.masterAddress
