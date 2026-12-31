@@ -415,3 +415,11 @@ The retained-window health assessor now rejects provider source URLs containing 
 Regression tests cover an API-key query parameter and a credential-like URL fragment. CI run `52896893785` passed both `verify` and `postgres-integration`: typecheck, complete tests, backup verification/retention, backend and Mini App builds, PostgreSQL integration, and backup/restore verification.
 
 This is defense-in-depth for health classification; it does not replace canonical validation at provider ingestion or prove provider responses cryptographically.
+
+### Generic snapshot source URL hardening
+
+The shared ingestion validator now rejects HTTPS source URLs containing query strings or fragments, in addition to embedded username/password credentials. This closes the same persistence/logging exposure for generic pool snapshots that was previously addressed in the STON.fi V1 state validator and observation-health assessor.
+
+Regression tests verify both `?api_key=...` and `#credential-fragment` are rejected by `isHttpsUrl()` and by full `PoolSnapshot` validation. CI run `52897190719` passed both `verify` and `postgres-integration`, including typecheck, complete tests, backup verification/retention, backend and Mini App builds, PostgreSQL integration, and backup/restore verification.
+
+This is URL-component hardening, not a guarantee that arbitrary provider URL path segments never contain opaque credentials. Source URLs should remain stable, credential-free endpoint identifiers.
