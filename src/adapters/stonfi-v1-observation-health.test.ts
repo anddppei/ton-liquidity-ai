@@ -261,9 +261,25 @@ test("fails closed when retained history storage rejects its read", async () => 
     nowMs,
     maxAgeMs: 30_000,
   });
-  assert.equal(result.status, "invalid_data");
+  assert.equal(result.status, "unavailable");
   assert.equal(result.historySize, 0);
   assert.equal(result.latestSeqno, null);
   assert.equal(result.latestObservedAt, null);
   assert.equal(result.ageMs, null);
+});
+
+
+test("keeps malformed retained values classified as invalid data rather than unavailable", async () => {
+  const malformedRepository = {
+    append: async () => undefined,
+    latest: async () => undefined,
+    list: async () => null,
+    close: async () => undefined,
+  } as unknown as StonV1StateRepository;
+  const result = await assessStonV1ObservationHealth({
+    repository: malformedRepository,
+    nowMs,
+    maxAgeMs: 30_000,
+  });
+  assert.equal(result.status, "invalid_data");
 });
