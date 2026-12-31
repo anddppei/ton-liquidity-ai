@@ -80,11 +80,23 @@ export async function assessStonV1ObservationHealth(input: {
   }
 
   const states = await input.repository.list();
+  const retainedStates = Array.isArray(states) ? states : [];
   const base = {
-    historySize: states.length,
+    historySize: retainedStates.length,
     maxAgeMs: input.maxAgeMs,
     coverage: "retained_window_only" as const,
   };
+  if (!Array.isArray(states)) {
+    return {
+      ...base,
+      status: "invalid_data",
+      latestSeqno: null,
+      latestObservedAt: null,
+      ageMs: null,
+      gapsDetected: 0,
+      skippedMasterchainBlocks: 0,
+    };
+  }
   if (states.length === 0) {
     return {
       ...base,
@@ -101,11 +113,12 @@ export async function assessStonV1ObservationHealth(input: {
   let skippedMasterchainBlocks = 0;
   let previous: StonV1VerifiedPoolState | undefined;
   for (const state of states) {
-    const observedAtMs = strictObservationTime(state.observedAt);
+    let observedAtMs: number | undefined;
     let snapshotInvalid = false;
     try {
       validateStonV1StateSnapshot(state, "health observation");
       if (previous !== undefined) validateStonV1StateTransition(previous, state);
+      observedAtMs = strictObservationTime(state.observedAt);
     } catch {
       snapshotInvalid = true;
     }
