@@ -69,3 +69,29 @@ test("rejects invalid snapshots at the persistence boundary before opening a tra
     /valid normalized pool snapshot/,
   );
 });
+
+class PersistedSnapshotPool implements PgPoolLike {
+  constructor(private readonly rows: Array<{ pool_id: string; snapshot: PoolSnapshot }>) {}
+  async connect(): Promise<PgClientLike> { throw new Error("not used"); }
+  async query<Row = Record<string, unknown>>(): Promise<PgQueryResult<Row>> {
+    return { rows: structuredClone(this.rows) as Row[], rowCount: this.rows.length };
+  }
+}
+
+test("validates persisted snapshots and their head identity before exposing dashboard data", async () => {
+  const valid = { pool_id: candidate.poolId, snapshot: structuredClone(candidate) };
+  const store = new PostgresSnapshotAcceptanceStore(new PersistedSnapshotPool([valid]));
+  assert.deepEqual(await store.listLatest(), [candidate]);
+
+  const malformed = structuredClone(candidate);
+  malformed.source = "https://provider.example/api?api_key=secret";
+  const malformedStore = new PostgresSnapshotAcceptanceStore(new PersistedSnapshotPool([
+    { pool_id: candidate.poolId, snapshot: malformed },
+  ]));
+  await assert.rejects(malformedStore.listLatest(), /invalid or mismatched persisted pool snapshot/);
+
+  const mismatchedStore = new PostgresSnapshotAcceptanceStore(new PersistedSnapshotPool([
+    { pool_id: "different-pool", snapshot: structuredClone(candidate) },
+  ]));
+  await assert.rejects(mismatchedStore.listLatest(), /invalid or mismatched persisted pool snapshot/);
+});
