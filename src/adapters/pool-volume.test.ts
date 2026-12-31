@@ -35,6 +35,22 @@ test("rejects stale, mismatched and malformed 24h windows", () => {
   assert.throws(() => assessPoolVolumeConsensus(observations.map((x, i) => i === 0 ? { ...x, volumeUsd: 500_000 } : x), policy), /disagree/);
 });
 
+test("rejects volume source URLs containing credentials, query parameters or fragments", () => {
+  for (const source of [
+    "http://a.example/volume",
+    "https://user:password@a.example/volume",
+    "https://a.example/volume?api_key=secret",
+    "https://a.example/volume#credential-fragment",
+  ]) {
+    assert.throws(
+      () => assessPoolVolumeConsensus(observations.map((item, index) =>
+        index === 0 ? { ...item, source } : item), policy),
+      /Volume source must be HTTPS without credentials, query, or fragment/,
+      `unsafe volume source must be rejected: ${source}`,
+    );
+  }
+});
+
 test("calculates fee APR only when TVL and 24h volume are aligned", () => {
   const volume = assessPoolVolumeConsensus(observations, policy);
   const result = estimateFeeAprFromVolume({
