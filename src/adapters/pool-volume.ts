@@ -210,7 +210,7 @@ export function estimateFeeAprFromVolume(input: {
     || !Number.isSafeInteger(consensus.sourceCount) || consensus.sourceCount < 2
     || !Array.isArray(consensus.sourceIds) || consensus.sourceIds.length !== consensus.sourceCount
     || consensus.sourceIds.some((id) => typeof id !== "string" || !id.trim()
-      || id !== id.trim() || id.length > 128 || /[\\u0000-\\u001f\\u007f]/.test(id))
+      || id !== id.trim() || id.length > 128 || /[\u0000-\u001f\u007f]/.test(id))
     || new Set(consensus.sourceIds).size !== consensus.sourceIds.length
     || !Number.isFinite(consensus.maxDeviationFraction)
     || consensus.maxDeviationFraction < 0 || consensus.maxDeviationFraction >= 1) {
