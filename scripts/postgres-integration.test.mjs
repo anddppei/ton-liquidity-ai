@@ -68,8 +68,8 @@ test("PostgreSQL adapter integration: locking, idempotency, rollback and restart
   const schema = await readFile(new URL("../docs/postgres-stonfi-v1-state-schema.sql", import.meta.url), "utf8");
   const first = new PostgresStonV1StateRepository(pool, { poolAddress, historyLimit: 2 });
   const second = new PostgresStonV1StateRepository(pool, { poolAddress, historyLimit: 2 });
-  const formerObserver = new PostgresStonV1StateRepository(pool, { poolAddress, fencingToken: "11" });
-  const currentObserver = new PostgresStonV1StateRepository(pool, { poolAddress, fencingToken: "12" });
+  const formerObserver = new PostgresStonV1StateRepository(pool, { poolAddress, historyLimit: 2, fencingToken: "11" });
+  const currentObserver = new PostgresStonV1StateRepository(pool, { poolAddress, historyLimit: 2, fencingToken: "12" });
   const triggerName = "stonfi_v1_test_reject_head";
   const functionName = "stonfi_v1_test_reject_head_fn";
 
