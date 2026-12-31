@@ -24,7 +24,11 @@ test("rejects malformed, future, or unsupported pool metadata", () => {
 test("rejects unsafe source URLs and control characters", () => {
   assert.equal(isHttpsUrl("http://api.example.com"), false);
   assert.equal(isHttpsUrl("https://user:pass@example.com/data"), false);
+  assert.equal(isHttpsUrl("https://api.example.com/data?api_key=secret"), false);
+  assert.equal(isHttpsUrl("https://api.example.com/data#credential-fragment"), false);
   assert.equal(isSnapshot({ ...valid, source: "https://user:pass@example.com" }), false);
+  assert.equal(isSnapshot({ ...valid, source: "https://api.example.com/data?api_key=secret" }), false);
+  assert.equal(isSnapshot({ ...valid, source: "https://api.example.com/data#credential-fragment" }), false);
   assert.equal(isSnapshot({ ...valid, poolId: "pool" + String.fromCharCode(10) + "forged" }), false);
 });
 test("timestamp parser requires an explicit timezone", () => {
