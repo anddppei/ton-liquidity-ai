@@ -3,6 +3,7 @@ import {
   type StonV1PoolStateProvider,
 } from "./stonfi-v1-pool-state.js";
 import type { StonV1StateRepository } from "./stonfi-v1-state-repository.js";
+import type { StonV1VerifiedPoolState } from "./stonfi-v1-pool-state.js";
 import { diagnoseStonV1ReserveChange, type StonV1ReserveChangeDiagnostic } from "./stonfi-v1-reserve-anomaly.js";
 import type { StonV1StateTransition } from "./stonfi-v1-state-sequence.js";
 
@@ -62,8 +63,9 @@ export async function observeStonV1PoolOnce(input: {
     return { accepted: false, stage: "read", code: "provider_read_failed" };
   }
 
+  let latest: StonV1VerifiedPoolState | undefined;
   try {
-    const latest = await input.repository.latest();
+    latest = await input.repository.latest();
     if (latest && latest.poolAddress !== state.poolAddress) {
       return { accepted: false, stage: "identity", code: "pool_identity_mismatch" };
     }
