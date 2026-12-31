@@ -156,6 +156,22 @@ test("fencing token rejects a former observer after a newer token is issued", as
   await Promise.all([former.close(), current.close()]);
 });
 
+test("production observer repository cannot be constructed without fencing", () => {
+  const pool = new MemoryPgPool();
+  assert.throws(
+    () => new PostgresStonV1StateRepository(pool, {
+      poolAddress: "pool-address",
+      requireFencingToken: true,
+    }),
+    /requires a fencing token/,
+  );
+  assert.doesNotThrow(() => new PostgresStonV1StateRepository(pool, {
+    poolAddress: "pool-address",
+    fencingToken: "7",
+    requireFencingToken: true,
+  }));
+});
+
 test("repository validates fencing token as a positive PostgreSQL bigint", () => {
   const pool = new MemoryPgPool();
   assert.throws(
