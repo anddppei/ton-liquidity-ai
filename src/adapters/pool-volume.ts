@@ -71,7 +71,7 @@ export function assessPoolVolumeConsensus(
     throw new RangeError("Volume observations and trusted source IDs must be arrays");
   }
   if (typeof policy.expectedPoolId !== "string" || !policy.expectedPoolId.trim()
-    || policy.expectedPoolId !== policy.expectedPoolId.trim() || /[\\u0000-\\u001f\\u007f]/.test(policy.expectedPoolId)
+    || policy.expectedPoolId !== policy.expectedPoolId.trim() || /[\u0000-\u001f\u007f]/.test(policy.expectedPoolId)
     || !["stonfi", "dedust", "tonco"].includes(policy.expectedDex)) {
     throw new RangeError("Expected pool identity is invalid");
   }
@@ -88,7 +88,7 @@ export function assessPoolVolumeConsensus(
     || !Number.isFinite(policy.maxDeviationFraction) || policy.maxDeviationFraction < 0
     || policy.maxDeviationFraction >= 1) throw new RangeError("Volume consensus policy is invalid");
   if (policy.trustedSourceIds.some((id) => typeof id !== "string" || !id.trim()
-    || id !== id.trim() || id.length > 128 || /[\\u0000-\\u001f\\u007f]/.test(id))
+    || id !== id.trim() || id.length > 128 || /[\u0000-\u001f\u007f]/.test(id))
     || new Set(policy.trustedSourceIds).size !== policy.trustedSourceIds.length) {
     throw new RangeError("Trusted source IDs must be unique canonical identifiers");
   }
@@ -110,8 +110,8 @@ export function assessPoolVolumeConsensus(
       || !item.sourceId.trim() || !item.providerGroup.trim()
       || item.sourceId !== item.sourceId.trim() || item.providerGroup !== item.providerGroup.trim()
       || item.sourceId.length > 128 || item.providerGroup.length > 128
-      || /[\\u0000-\\u001f\\u007f]/.test(item.sourceId)
-      || /[\\u0000-\\u001f\\u007f]/.test(item.providerGroup)
+      || /[\u0000-\u001f\u007f]/.test(item.sourceId)
+      || /[\u0000-\u001f\u007f]/.test(item.providerGroup)
       || !policy.trustedSourceIds.includes(item.sourceId)) {
       throw new Error("Volume source is empty or not trusted");
     }
