@@ -38,6 +38,9 @@
 - Structural LP redemption observation gate with exact DEX/pool/token identity, normalized LP-supply share, freshness and HTTPS source checks; wired into whole-position exit assessment.
 - GitHub Actions workflow for backend tests/typecheck/build and Mini App build.
 
+
+- Telegram Mini App dashboard polling now validates the full `/api/dashboard` runtime payload before rendering: bounded pool/position counts and identifiers, finite monetary values, signal/model enums, bounded warning/rationale text, canonical ISO timestamps, and internally ordered freshness timestamps. Invalid or oversized responses are rejected while the last known-good dashboard remains visible; this is a client-side display boundary, not a substitute for server-side validation.
+
 ## Not implemented
 - Production-ready DEX ingestion and verified fee/volume semantics for all providers.
 - Live PostgreSQL provisioning and migration execution in the hosting environment; production server startup now requires DATABASE_URL, performs live connectivity and read-only schema/type checks, and wires the generic snapshot and paper-ledger adapters. No automatic migrations are performed, and the database URL/schema still require operator provisioning.
