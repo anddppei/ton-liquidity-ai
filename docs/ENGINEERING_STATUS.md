@@ -463,3 +463,9 @@ A threshold breach is diagnostic only: a large reserve move may represent a legi
 Extended reserve-change tests for three important boundaries: a fractional-bps change whose floored display value equals the threshold but whose exact ratio exceeds it; maximum 256-bit atomic reserve values; and a one-sided reserve shock. Threshold decisions continue to use exact `BigInt` cross-multiplication. The returned integer bps fields are explicitly documented as floored display values, not exact fractional percentages.
 
 These tests validate the standalone diagnostic only. They do not establish token prices, USD value, APR, impermanent loss, manipulation, or an actionable signal.
+
+### Retained-window reserve diagnostics
+
+Added `diagnoseStonV1ReserveChangeWindow()` to evaluate each adjacent pair in an oldest-first retained observation window. It returns one deterministic diagnostic identity per pool/masterchain-seqno pair, transition counts, and an explicit `tradingAuthorized: false`. Duplicate or regressed observations are rejected by the existing snapshot/transition validators before any event is emitted. Empty and single-observation windows produce no transitions; threshold input is still validated.
+
+The event identity is a deduplication key only, not a TON finality proof or a globally durable event ledger. The function is a pure analysis primitive and is not yet wired to ingestion, PostgreSQL event persistence, dashboard notifications, or strategy decisions.
