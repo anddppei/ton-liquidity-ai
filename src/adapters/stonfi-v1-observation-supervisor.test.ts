@@ -17,6 +17,7 @@ const accepted: StonV1ObservationResult = {
   observedAt: "2026-12-27T13:00:00.000Z", sequenceGap: false,
   seqnoDelta: null, skippedMasterchainBlocks: null, elapsedMs: null,
   reserveDiagnostic: null,
+  reserveDiagnosticPersistence: "not_requested",
 };
 
 test("coalesces concurrent manual cycles into one observation and health read", async () => {
