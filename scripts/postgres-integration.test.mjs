@@ -480,6 +480,7 @@ test("PostgreSQL reserve diagnostics: idempotency and retention independent dura
     );
     assert.equal(retainedDiagnostic.rows.length, 1, "diagnostics must outlive pruned state snapshots");
     assert.deepEqual(retainedDiagnostic.rows[0].diagnostic, diagnostic);
+    assert.deepEqual(await repository.listReserveDiagnostics(10), [diagnostic]);
   } finally {
     await repository.close();
     await pool.query("DELETE FROM stonfi_v1_reserve_diagnostics WHERE pool_address = $1", [poolAddress]).catch(() => undefined);
