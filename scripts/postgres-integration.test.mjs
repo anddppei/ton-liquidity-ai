@@ -68,6 +68,8 @@ test("PostgreSQL adapter integration: locking, idempotency, rollback and restart
   const schema = await readFile(new URL("../docs/postgres-stonfi-v1-state-schema.sql", import.meta.url), "utf8");
   const first = new PostgresStonV1StateRepository(pool, { poolAddress, historyLimit: 2 });
   const second = new PostgresStonV1StateRepository(pool, { poolAddress, historyLimit: 2 });
+  const formerObserver = new PostgresStonV1StateRepository(pool, { poolAddress, fencingToken: "11" });
+  const currentObserver = new PostgresStonV1StateRepository(pool, { poolAddress, fencingToken: "12" });
   const triggerName = "stonfi_v1_test_reject_head";
   const functionName = "stonfi_v1_test_reject_head_fn";
 
@@ -135,10 +137,32 @@ test("PostgreSQL adapter integration: locking, idempotency, rollback and restart
       [101, 102],
     );
     await restarted.close();
+
+    await pool.query(
+      "INSERT INTO stonfi_v1_observer_fences (pool_address, fencing_token) VALUES ($1, 11) " +
+      "ON CONFLICT (pool_address) DO UPDATE SET fencing_token = 11, updated_at = clock_timestamp()",
+      [poolAddress],
+    );
+    await formerObserver.append(state(103, 5, "g"));
+    await pool.query(
+      "UPDATE stonfi_v1_observer_fences SET fencing_token = 12, updated_at = clock_timestamp() WHERE pool_address = $1",
+      [poolAddress],
+    );
+    await assert.rejects(
+      formerObserver.append(state(104, 6, "h")),
+      /fencing token is stale or unavailable/,
+    );
+    await currentObserver.append(state(104, 6, "h"));
+    assert.deepEqual(
+      (await currentObserver.list()).map((item) => item.masterchainAnchor.seqno),
+      [103, 104],
+      "a former observer must not write after a newer fencing token is issued",
+    );
   } finally {
     await pool.query(`DROP TRIGGER IF EXISTS ${triggerName} ON stonfi_v1_state_heads`).catch(() => undefined);
     await pool.query(`DROP FUNCTION IF EXISTS ${functionName}()`).catch(() => undefined);
-    await Promise.all([first.close(), second.close()]);
+    await Promise.all([first.close(), second.close(), formerObserver.close(), currentObserver.close()]);
+    await pool.query("DELETE FROM stonfi_v1_observer_fences WHERE pool_address = $1", [poolAddress]).catch(() => undefined);
     await pool.query("DELETE FROM stonfi_v1_state_heads WHERE pool_address = $1", [poolAddress]).catch(() => undefined);
     await pool.query("DELETE FROM stonfi_v1_state_history WHERE pool_address = $1", [poolAddress]).catch(() => undefined);
     await pool.end();
