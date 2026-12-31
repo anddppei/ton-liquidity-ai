@@ -30,7 +30,7 @@ function makeProvider(overrides: Partial<StonV1PoolStateProvider> = {}): StonV1P
         walletAddress,
         ownerAddress: "pool",
         jettonMasterAddress: walletAddress === "wallet-0" ? "master-0" : "master-1",
-        balanceRaw: walletAddress === "wallet-0" ? "1000000" : "2000009",
+        balanceRaw: walletAddress === "wallet-0" ? "1000000" : "200009",
       },
     }),
     getLpWalletAddress: async () => { throw new Error("unused"); },
@@ -200,9 +200,9 @@ function previousState(): StonV1VerifiedPoolState {
     lpFeeRaw: "20", protocolFeeRaw: "5", referralFeeRaw: "3", lpFeeRate: 0.002,
     protocolFeeAddress: "protocol", collectedProtocolFee0Raw: "0", collectedProtocolFee1Raw: "9",
     token0WalletAudit: { walletAddress: "wallet-0", ownerAddress: "pool", jettonMasterAddress: "master-0", balanceRaw: "100000" },
-    token1WalletAudit: { walletAddress: "wallet-1", ownerAddress: "pool", jettonMasterAddress: "master-1", balanceRaw: "2000009" },
+    token1WalletAudit: { walletAddress: "wallet-1", ownerAddress: "pool", jettonMasterAddress: "master-1", balanceRaw: "200009" },
     token0BalanceReconciliation: { status: "matched", reserveRaw: "100000", collectedProtocolFeeRaw: "0", expectedWalletBalanceRaw: "100000", observedWalletBalanceRaw: "100000" },
-    token1BalanceReconciliation: { status: "matched", reserveRaw: "200000", collectedProtocolFeeRaw: "9", expectedWalletBalanceRaw: "2000009", observedWalletBalanceRaw: "2000009" },
+    token1BalanceReconciliation: { status: "matched", reserveRaw: "200000", collectedProtocolFeeRaw: "9", expectedWalletBalanceRaw: "200009", observedWalletBalanceRaw: "200009" },
   };
 }
 
