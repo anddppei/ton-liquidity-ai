@@ -201,7 +201,7 @@ export function estimateFeeAprFromVolume(input: {
 }): FeeAprScreening {
   if (!input || typeof input !== "object" || !input.volume || typeof input.volume !== "object"
     || typeof input.poolId !== "string" || !input.poolId.trim()
-    || input.poolId !== input.poolId.trim() || /[\\u0000-\\u001f\\u007f]/.test(input.poolId)) {
+    || input.poolId !== input.poolId.trim() || input.poolId.length > 256) {
     throw new RangeError("Fee APR input identity or volume consensus is invalid");
   }
   const consensus = input.volume;
