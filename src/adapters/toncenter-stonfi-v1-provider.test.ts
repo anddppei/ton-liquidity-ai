@@ -152,6 +152,26 @@ test("TON Center provider reads STON.fi V1 redemption at one historical masterch
   }
 });
 
+test("TON Center provider redacts upstream error text that may contain credentials", async () => {
+  const secret = "sensitive-api-key-should-never-escape";
+  const fetchImpl: typeof fetch = async () => response({
+    ok: false,
+    code: 401,
+    error: `Unauthorized request https://provider.example/api?key=${secret}`,
+  }, 401);
+  const provider = createTonCenterStonV1ReadProvider({ fetchImpl });
+  await assert.rejects(
+    provider.getMasterchainAnchor(),
+    (error: unknown) => {
+      assert.ok(error instanceof Error);
+      assert.match(error.message, /HTTP 401, code 401/);
+      assert.equal(error.message.includes(secret), false);
+      assert.equal(error.message.includes("provider.example"), false);
+      return true;
+    },
+  );
+});
+
 test("TON Center provider fails closed on non-zero getter exit code", async () => {
   const fetchImpl: typeof fetch = async (input, init) => {
     if (String(input).endsWith("/getMasterchainInfo")) {
