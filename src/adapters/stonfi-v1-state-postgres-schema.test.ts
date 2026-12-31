@@ -8,7 +8,7 @@ test("STON.fi PostgreSQL schema matches the runtime adapter table and column con
     readFile("src/adapters/stonfi-v1-state-postgres-repository.ts", "utf8"),
   ]);
 
-  for (const table of ["stonfi_v1_state_history", "stonfi_v1_state_heads"]) {
+  for (const table of ["stonfi_v1_state_history", "stonfi_v1_state_heads", "stonfi_v1_reserve_diagnostics"]) {
     assert.match(schema, new RegExp(`CREATE TABLE IF NOT EXISTS ${table}\\b`));
     assert.ok(adapter.includes(table), `adapter must reference ${table}`);
   }
@@ -18,4 +18,7 @@ test("STON.fi PostgreSQL schema matches the runtime adapter table and column con
   assert.ok(schema.includes("PRIMARY KEY (pool_address, masterchain_seqno)"));
   assert.ok(schema.includes("FOREIGN KEY (pool_address, masterchain_seqno)"));
   assert.match(schema, /pg_advisory_xact_lock/);
+  assert.ok(schema.includes("PRIMARY KEY (pool_address, event_id)"));
+  assert.ok(schema.includes("UNIQUE (pool_address, previous_seqno, current_seqno)"));
+  assert.ok(adapter.includes("stonfi_v1_reserve_diagnostics"));
 });
