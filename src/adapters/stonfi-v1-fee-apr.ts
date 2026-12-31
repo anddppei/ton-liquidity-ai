@@ -58,6 +58,9 @@ export function estimateStonV1FeeApr(input: {
   if (typeof input.poolId !== "string" || !input.poolId.trim()) {
     throw new RangeError("poolId must not be empty");
   }
+  if (!Number.isSafeInteger(input.maxTimestampSkewMs) || input.maxTimestampSkewMs < 0) {
+    throw new RangeError("maxTimestampSkewMs must be a non-negative safe integer");
+  }
   if (pool.dex !== "stonfi" || pool.version !== "v1"
     || pool.token0BalanceReconciliation.status !== "matched"
     || pool.token1BalanceReconciliation.status !== "matched"
@@ -100,12 +103,20 @@ export function estimateStonV1FeeApr(input: {
   const volumeEndMs = Date.parse(volume.windowEnd);
   const oldestVolumeObservationMs = Date.parse(volume.oldestObservedAt);
   const newestVolumeObservationMs = Date.parse(volume.newestObservedAt);
-  if (![volumeStartMs, volumeEndMs, oldestVolumeObservationMs, newestVolumeObservationMs].every(Number.isFinite)
+  const volumeTimestamps = [
+    [volumeStartMs, volume.windowStart],
+    [volumeEndMs, volume.windowEnd],
+    [oldestVolumeObservationMs, volume.oldestObservedAt],
+    [newestVolumeObservationMs, volume.newestObservedAt],
+  ] as const;
+  if (!volumeTimestamps.every(([timestamp, original]) => Number.isFinite(timestamp)
+      && new Date(timestamp).toISOString() === original)
     || volumeEndMs <= volumeStartMs
     || Math.abs((volumeEndMs - volumeStartMs) - 86_400_000) > 60_000
     || oldestVolumeObservationMs > newestVolumeObservationMs
+    || oldestVolumeObservationMs < volumeEndMs - 60_000
+    || newestVolumeObservationMs > volumeEndMs + input.maxTimestampSkewMs
     || newestVolumeObservationMs < volumeEndMs - 60_000
-    || oldestVolumeObservationMs > volumeEndMs + input.maxTimestampSkewMs
     || !Number.isFinite(volume.maxDeviationFraction) || volume.maxDeviationFraction < 0
     || volume.maxDeviationFraction >= 1) {
     throw new Error("Volume consensus window, observation range or deviation is invalid");
