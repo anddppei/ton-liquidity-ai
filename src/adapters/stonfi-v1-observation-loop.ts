@@ -18,6 +18,7 @@ export type StonV1ObservationResult =
       skippedMasterchainBlocks: number | null;
       elapsedMs: number | null;
       reserveDiagnostic: StonV1ReserveChangeDiagnostic | null;
+      reserveDiagnosticPersistence: "not_requested" | "not_supported" | "persisted" | "failed";
     }
   | {
       accepted: false;
@@ -76,6 +77,7 @@ export async function observeStonV1PoolOnce(input: {
   try {
     const transition = await input.repository.append(state);
     let reserveDiagnostic: StonV1ReserveChangeDiagnostic | null = null;
+    let reserveDiagnosticPersistence: "not_requested" | "not_supported" | "persisted" | "failed" = "not_requested";
     if (transition !== undefined && latest !== undefined
       && latest.masterchainAnchor.seqno === transition.previousSeqno
       && input.reserveChangeThresholdBps !== undefined) {
@@ -90,6 +92,19 @@ export async function observeStonV1PoolOnce(input: {
         reserveDiagnostic = null;
       }
     }
+    if (reserveDiagnostic) {
+      if (!input.repository.recordReserveDiagnostic) {
+        reserveDiagnosticPersistence = "not_supported";
+      } else {
+        try {
+          await input.repository.recordReserveDiagnostic(reserveDiagnostic);
+          reserveDiagnosticPersistence = "persisted";
+        } catch {
+          // State append is already committed; persistence failure is reported separately.
+          reserveDiagnosticPersistence = "failed";
+        }
+      }
+    }
     return {
       accepted: true,
       transition,
@@ -100,6 +115,7 @@ export async function observeStonV1PoolOnce(input: {
       skippedMasterchainBlocks: transition ? Math.max(0, transition.seqnoDelta - 1) : null,
       elapsedMs: transition?.elapsedMs ?? null,
       reserveDiagnostic,
+      reserveDiagnosticPersistence,
     };
   } catch {
     return { accepted: false, stage: "persist", code: "repository_write_failed" };
