@@ -88,6 +88,23 @@ test("PostgreSQL adapter integration: locking, idempotency, rollback and restart
     const conflicting = state(100, 2, "a");
     await assert.rejects(first.append(conflicting), /conflicting STON.fi V1 observation/);
 
+    // Independent repository instances race to publish different roots at one seqno.
+    // The transaction advisory lock must allow exactly one immutable winner.
+    const competing = await Promise.allSettled([
+      first.append(state(102, 2, "c")),
+      second.append(state(102, 2, "d")),
+    ]);
+    assert.equal(competing.filter((result) => result.status === "fulfilled").length, 1);
+    const rejectedCompetition = competing.find((result) => result.status === "rejected");
+    assert.ok(rejectedCompetition && rejectedCompetition.status === "rejected");
+    assert.match(String(rejectedCompetition.reason), /conflicting STON.fi V1 observation/);
+    const competingRows = await pool.query(
+      "SELECT count(*)::int AS count FROM stonfi_v1_state_history WHERE pool_address = $1 AND masterchain_seqno = 102",
+      [poolAddress],
+    );
+    assert.equal(competingRows.rows[0].count, 1, "a competing seqno race must persist exactly one winner");
+    await assert.rejects(first.append(state(99, 3, "e")), /masterchain seqno regressed/);
+
     await pool.query(`
       CREATE OR REPLACE FUNCTION ${functionName}() RETURNS trigger LANGUAGE plpgsql AS $$
       BEGIN
@@ -103,7 +120,7 @@ test("PostgreSQL adapter integration: locking, idempotency, rollback and restart
 
     await assert.rejects(first.append(state(102, 2, "c")), /integration test forced head write failure/);
     const rolledBack = await pool.query(
-      "SELECT count(*)::int AS count FROM stonfi_v1_state_history WHERE pool_address = $1 AND masterchain_seqno = 102",
+      "SELECT count(*)::int AS count FROM stonfi_v1_state_history WHERE pool_address = $1 AND masterchain_seqno = 103",
       [poolAddress],
     );
     assert.equal(rolledBack.rows[0].count, 0, "history insert must roll back when head update fails");
