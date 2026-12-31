@@ -5,7 +5,7 @@ import { assessPoolVolumeConsensus, estimateFeeAprFromVolume } from "./pool-volu
 const nowMs = Date.parse("2026-12-27T13:00:00Z");
 const policy = {
   expectedPoolId: "pool-1", expectedDex: "stonfi" as const,
-  trustedSourceIds: ["a", "b", "c", "d"], nowMs,
+  trustedSources: [{ sourceId: "a", providerGroup: "group-a" }, { sourceId: "b", providerGroup: "group-b" }, { sourceId: "c", providerGroup: "group-c" }, { sourceId: "d", providerGroup: "group-d" }], nowMs,
   maxObservationAgeMs: 120_000, maxDeviationFraction: 0.03,
 };
 const observations = [
@@ -25,7 +25,8 @@ test("rejects insufficient, untrusted, duplicate or wrong-pool observations", ()
   assert.throws(() => assessPoolVolumeConsensus(observations.slice(0, 2), policy), /at least 3/);
   assert.throws(() => assessPoolVolumeConsensus(observations.map((x, i) => i === 0 ? { ...x, sourceId: "unknown" } : x), policy), /not trusted/);
   assert.throws(() => assessPoolVolumeConsensus(observations.map((x, i) => i === 0 ? { ...x, poolId: "other" } : x), policy), /pool identity/);
-  assert.throws(() => assessPoolVolumeConsensus(observations.map((x, i) => i === 2 ? { ...x, providerGroup: "group-a" } : x), policy), /distinct source IDs/);
+  assert.throws(() => assessPoolVolumeConsensus(observations.map((x, i) => i === 2 ? { ...x, providerGroup: "group-a" } : x), policy), /not trusted/);
+  assert.throws(() => assessPoolVolumeConsensus(observations, { ...policy, trustedSources: policy.trustedSources.map((source) => source.sourceId === "c" ? { ...source, providerGroup: "group-a" } : source) }), /distinct source IDs and provider groups/);
 });
 
 test("rejects stale, mismatched and malformed 24h windows", () => {
@@ -68,7 +69,7 @@ test("calculates fee APR only when TVL and 24h volume are aligned", () => {
 
 test("bounds observation count and validates canonical source identifiers", () => {
   assert.throws(() => assessPoolVolumeConsensus([...observations, ...observations, ...observations, ...observations], policy), /Too many volume observations/);
-  assert.throws(() => assessPoolVolumeConsensus(observations, { ...policy, trustedSourceIds: ["a", "a", "b", "c"] }), /unique canonical identifiers/);
+  assert.throws(() => assessPoolVolumeConsensus(observations, { ...policy, trustedSources: [{ sourceId: "a", providerGroup: "group-a" }, { sourceId: "a", providerGroup: "group-a" }, { sourceId: "b", providerGroup: "group-b" }, { sourceId: "c", providerGroup: "group-c" }] }), /unique canonical source mappings/);
   assert.throws(() => assessPoolVolumeConsensus(observations.map((item, index) => index === 0 ? { ...item, sourceId: " a" } : item), policy), /empty or not trusted/);
   assert.throws(() => assessPoolVolumeConsensus(observations.map((item, index) => index === 0 ? { ...item, providerGroup: "group-a\n" } : item), policy), /empty or not trusted/);
   assert.throws(() => assessPoolVolumeConsensus(observations, { ...policy, maxObservations: 2 }), /policy is invalid/);
@@ -133,4 +134,9 @@ test("rejects malformed pool and provider identity fields before consensus", () 
   }), /Expected pool identity/);
   assert.throws(() => assessPoolVolumeConsensus(observations.map((item, index) =>
     index === 1 ? { ...item, providerGroup: "group-b\t" } : item), policy), /empty or not trusted/);
+});
+
+
+test("rejects forged provider groups even when the source ID is trusted", () => {
+  assert.throws(() => assessPoolVolumeConsensus(observations.map((item, index) => index === 1 ? { ...item, providerGroup: "attacker-controlled-group" } : item), policy), /not trusted/);
 });
