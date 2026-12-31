@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { acquireStonV1RuntimeLock, readStonV1RuntimeConfig } from "./stonfi-v1-runtime.js";\nimport type { StonV1SqlPool } from "../adapters/stonfi-v1-state-postgres-repository.js";
+import { acquireStonV1RuntimeLock, readStonV1RuntimeConfig } from "./stonfi-v1-runtime.js";
+import type { StonV1SqlPool } from "../adapters/stonfi-v1-state-postgres-repository.js";
 
 test("STON.fi observation runtime is disabled by default", () => {
   assert.equal(readStonV1RuntimeConfig({}), null);
