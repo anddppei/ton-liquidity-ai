@@ -9,7 +9,9 @@ export interface StonV1ReserveChangeDiagnostic {
   elapsedMs: number;
   reserve0DeltaRaw: string;
   reserve1DeltaRaw: string;
+  /** Floored integer for display; threshold decisions use exact BigInt ratios. */
   reserve0ChangeBps: number;
+  /** Floored integer for display; threshold decisions use exact BigInt ratios. */
   reserve1ChangeBps: number;
   /** Diagnostic only: a large change may be a legitimate swap or liquidity event. */
   tradingAction: "none";
