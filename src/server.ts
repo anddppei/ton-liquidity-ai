@@ -12,6 +12,8 @@ import { initializePersistence, type ClosablePgPoolLike } from "./server/persist
 import { listenWithCleanup } from "./server/lifecycle.js";
 import { startupFailureCode } from "./server/startup-diagnostics.js";
 import { initializeStonV1ObservationRuntime } from "./server/stonfi-v1-runtime.js";
+import { readTrustedPoolVolumeSources } from "./server/trusted-volume-sources.js";
+import { assessVolumeSourceStatus } from "./server/volume-source-status.js";
 
 const port = Number(process.env.PORT ?? 8787);
 if (!Number.isInteger(port) || port < 1 || port > 65_535) throw new Error("PORT must be an integer between 1 and 65535");
@@ -58,6 +60,9 @@ function send(res: ServerResponse, status: number, data: unknown): void {
 }
 
 async function startServer(): Promise<void> {
+  // Validate operator trust configuration before opening database connections.
+  const trustedVolumeSources = readTrustedPoolVolumeSources(process.env);
+  const volumeSourceStatus = assessVolumeSourceStatus(trustedVolumeSources);
   const persistence = await initializePersistence({
     nodeEnv: process.env.NODE_ENV,
     databaseUrl: process.env.DATABASE_URL,
@@ -119,6 +124,14 @@ async function startServer(): Promise<void> {
           reason: ready ? undefined : !databaseHealthy
             ? "Database connectivity check failed"
             : "Production readiness requires durable database-backed snapshot and paper-ledger storage",
+        });
+      }
+      if (req.method === "GET" && url.pathname === "/api/volume-sources/status") {
+        return send(res, 200, {
+          ...volumeSourceStatus,
+          mode: "paper",
+          executionEnabled: false,
+          note: "Registry configuration is validated, but live volume ingestion and fee-APR pipeline are not integrated.",
         });
       }
       if (req.method === "GET" && url.pathname === "/api/stonfi-v1/status") {
