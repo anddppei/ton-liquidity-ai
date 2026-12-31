@@ -45,6 +45,18 @@ export interface StonV1PoolState {
 
 const MAX_RAW_AMOUNT = (1n << 256n) - 1n;
 
+function canonicalMasterchainRootHash(value: string): string {
+  if (/^[0-9a-fA-F]{64}$/.test(value)) return value.toLowerCase();
+  if (!/^[A-Za-z0-9+/]{43}=$/.test(value)) {
+    throw new RangeError("Provider returned a masterchain root hash that does not encode exactly 32 bytes");
+  }
+  const bytes = Buffer.from(value, "base64");
+  if (bytes.length !== 32 || bytes.toString("base64") !== value) {
+    throw new RangeError("Provider returned a non-canonical masterchain root hash");
+  }
+  return bytes.toString("hex");
+}
+
 function parseAtomic(value: string, name: string, allowZero: boolean): bigint {
   const pattern = allowZero ? /^(0|[1-9]\d*)$/ : /^[1-9]\d*$/;
   if (typeof value !== "string" || value.length > 78 || !pattern.test(value)) {
@@ -81,21 +93,19 @@ export async function readStonV1PoolState(input: {
   const poolAddress = provider.normalizeAddress
     ? provider.normalizeAddress(input.poolAddress)
     : input.poolAddress;
-  const anchor = await provider.getMasterchainAnchor();
-  if (!Number.isSafeInteger(anchor.seqno) || anchor.seqno < 0
-    || typeof anchor.rootHash !== "string") {
+  const providerAnchor = await provider.getMasterchainAnchor();
+  if (!Number.isSafeInteger(providerAnchor.seqno) || providerAnchor.seqno < 0
+    || typeof providerAnchor.rootHash !== "string") {
     throw new RangeError("Provider returned an invalid masterchain anchor");
   }
-  const rootHashIsHex = /^[0-9a-fA-F]{64}$/.test(anchor.rootHash);
-  const rootHashBytes = Buffer.from(anchor.rootHash, "base64");
-  const rootHashIsBase64 = /^[A-Za-z0-9+/]{43}=$/.test(anchor.rootHash)
-    && rootHashBytes.length === 32
-    && rootHashBytes.toString("base64") === anchor.rootHash;
-  if (!rootHashIsHex && !rootHashIsBase64) {
-    throw new RangeError("Provider returned a masterchain root hash that does not encode exactly 32 bytes");
-  }
+  const anchor = {
+    seqno: providerAnchor.seqno,
+    rootHash: canonicalMasterchainRootHash(providerAnchor.rootHash),
+  };
   const read = await provider.getPoolData(poolAddress, anchor.seqno);
-  if (read.anchor.seqno !== anchor.seqno || read.anchor.rootHash !== anchor.rootHash) {
+  if (!Number.isSafeInteger(read.anchor.seqno) || read.anchor.seqno !== anchor.seqno
+    || typeof read.anchor.rootHash !== "string"
+    || canonicalMasterchainRootHash(read.anchor.rootHash) !== anchor.rootHash) {
     throw new Error("STON.fi V1 pool data was not read at the pinned masterchain anchor");
   }
   const data = read.value;
