@@ -55,9 +55,13 @@ test("STON.fi runtime holds and releases a session advisory lock exactly once", 
         calls.push(values === undefined ? { sql } : { sql, values });
         const rows = sql.includes("pg_try_advisory_lock")
           ? [{ acquired: true, backend_pid: 123 }]
-          : sql.includes("pg_backend_pid")
-            ? [{ backend_pid: 123 }]
-            : [{ released: true }];
+          : sql.includes("RETURNING fencing_token")
+            ? [{ fencing_token: "7" }]
+            : sql.includes("pg_backend_pid")
+              ? [{ backend_pid: 123 }]
+              : sql.includes("pg_advisory_unlock")
+                ? [{ released: true }]
+                : [];
         return { rows: rows as unknown as Row[], rowCount: 1 };
       },
       release: () => { releases += 1; },
@@ -67,12 +71,17 @@ test("STON.fi runtime holds and releases a session advisory lock exactly once", 
   assert.equal(releases, 0, "the dedicated client must remain checked out while the lock is held");
   await lock.assertHeld();
   await Promise.all([lock.release(), lock.release()]);
-  assert.equal(calls.length, 3);
+  assert.equal(lock.fencingToken, "7");
+  assert.equal(calls.length, 6);
   assert.match(calls[0]!.sql, /pg_try_advisory_lock/);
-  assert.match(calls[1]!.sql, /pg_backend_pid/);
-  assert.match(calls[2]!.sql, /pg_advisory_unlock/);
+  assert.equal(calls[1]!.sql, "BEGIN");
+  assert.match(calls[2]!.sql, /stonfi_v1_observer_fences/);
+  assert.equal(calls[3]!.sql, "COMMIT");
+  assert.match(calls[4]!.sql, /pg_backend_pid/);
+  assert.match(calls[5]!.sql, /pg_advisory_unlock/);
   assert.deepEqual(calls[0]!.values, ["pool-address"]);
   assert.deepEqual(calls[2]!.values, ["pool-address"]);
+  assert.deepEqual(calls[5]!.values, ["pool-address"]);
   assert.equal(releases, 1);
 });
 
@@ -120,7 +129,13 @@ test("STON.fi runtime detects loss or replacement of its advisory-lock session",
         if (sql.includes("pg_try_advisory_lock")) {
           return { rows: [{ acquired: true, backend_pid: 123 }] as unknown as Row[], rowCount: 1 };
         }
+        if (sql.includes("RETURNING fencing_token")) {
+          return { rows: [{ fencing_token: "8" }] as unknown as Row[], rowCount: 1 };
+        }
         checks += 1;
+        if (sql.includes("pg_advisory_unlock")) {
+          return { rows: [{ released: true }] as unknown as Row[], rowCount: 1 };
+        }
         return { rows: [{ backend_pid: 999 }] as unknown as Row[], rowCount: 1 };
       },
       release: () => { releases += 1; },
