@@ -576,3 +576,140 @@ test("PostgreSQL reserve diagnostic reconciliation backfills retained transition
     await pool.end();
   }
 });
+
+test("PostgreSQL fencing allocation waits for an in-flight old-token write", {
+  skip: !databaseUrl || !Pool,
+}, async () => {
+  const poolAddress = process.env.TEST_POOL_ADDRESS;
+  assert.ok(poolAddress, "TEST_POOL_ADDRESS must be set");
+  const pool = new Pool({ connectionString: databaseUrl, max: 8 });
+  const gateKey = `stonfi-v1-fence-gate:${poolAddress}`;
+  const triggerName = "stonfi_v1_fence_gate_trigger";
+  const functionName = "stonfi_v1_fence_gate_fn";
+  let gateClient;
+  let formerLock;
+  let currentLock;
+  const formerRepository = new PostgresStonV1StateRepository(pool, {
+    poolAddress,
+    historyLimit: 4,
+    fencingToken: "1",
+  });
+  const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  try {
+    await pool.query(await readFile(new URL("../docs/postgres-stonfi-v1-state-schema.sql", import.meta.url), "utf8"));
+    await pool.query("DELETE FROM stonfi_v1_state_heads WHERE pool_address = $1", [poolAddress]);
+    await pool.query("DELETE FROM stonfi_v1_state_history WHERE pool_address = $1", [poolAddress]);
+    await pool.query("DELETE FROM stonfi_v1_observer_fences WHERE pool_address = $1", [poolAddress]);
+
+    // Seed token 1 exactly as the runtime does, while holding the session lock.
+    const lockPool = {
+      connect: async () => {
+        const client = await pool.connect();
+        return {
+          query: async (sql, values) => {
+            const result = await client.query(sql, values);
+            return { rows: result.rows, rowCount: result.rowCount };
+          },
+          release: (error) => client.release(error),
+        };
+      },
+    };
+    formerLock = await acquireStonV1RuntimeLock(lockPool, poolAddress);
+    await formerRepository.close();
+    const oldWriter = new PostgresStonV1StateRepository(pool, {
+      poolAddress,
+      historyLimit: 4,
+      fencingToken: formerLock.fencingToken,
+    });
+
+    gateClient = await pool.connect();
+    await gateClient.query("SELECT pg_advisory_lock(hashtextextended($1, 0))", [gateKey]);
+    await pool.query(`
+      CREATE OR REPLACE FUNCTION ${functionName}() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN
+        IF NEW.pool_address = TG_ARGV[0] AND NEW.masterchain_seqno = 200 THEN
+          PERFORM pg_advisory_xact_lock(hashtextextended(TG_ARGV[1], 0));
+        END IF;
+        RETURN NEW;
+      END;
+      $$;
+    `);
+    await pool.query(`CREATE TRIGGER ${triggerName} BEFORE INSERT ON stonfi_v1_state_history
+      FOR EACH ROW EXECUTE FUNCTION ${functionName}(\$tag$${poolAddress}$tag$, \$tag$${gateKey}$tag$)`);
+
+    // The trigger blocks after the writer has acquired FOR SHARE on token 1.
+    const oldWrite = oldWriter.append(state(200, 20, "a"));
+    const deadline = Date.now() + 5_000;
+    let triggerBlocked = false;
+    while (Date.now() < deadline) {
+      const activity = await pool.query(
+        "SELECT count(*)::int AS count FROM pg_stat_activity WHERE datname = current_database() AND query LIKE 'INSERT INTO stonfi_v1_state_history%' AND wait_event_type = 'Lock'",
+      );
+      if (activity.rows[0].count > 0) {
+        triggerBlocked = true;
+        break;
+      }
+      await delay(20);
+    }
+    assert.equal(triggerBlocked, true, "old write must reach the gated insert after checking its fencing token");
+
+    // Simulate loss of the old lock session while its independent write transaction is still active.
+    await formerLock.release();
+    let allocationSettled = false;
+    const newLockPromise = acquireStonV1RuntimeLock(lockPool, poolAddress).then((lock) => {
+      allocationSettled = true;
+      return lock;
+    }, (error) => {
+      allocationSettled = true;
+      throw error;
+    });
+    await delay(100);
+    assert.equal(
+      allocationSettled,
+      false,
+      "new fencing-token allocation must wait for the old transaction's FOR SHARE lock",
+    );
+
+    await gateClient.query("SELECT pg_advisory_unlock(hashtextextended($1, 0))", [gateKey]);
+    gateClient.release();
+    gateClient = undefined;
+    await oldWrite;
+    currentLock = await newLockPromise;
+
+    assert.equal(
+      BigInt(currentLock.fencingToken),
+      BigInt(formerLock.fencingToken) + 1n,
+      "new token is issued only after the old-token transaction has completed",
+    );
+    await assert.rejects(
+      oldWriter.append(state(201, 21, "b")),
+      /fencing token is stale or unavailable/,
+    );
+    const currentWriter = new PostgresStonV1StateRepository(pool, {
+      poolAddress,
+      historyLimit: 4,
+      fencingToken: currentLock.fencingToken,
+    });
+    await currentWriter.append(state(201, 21, "b"));
+    assert.deepEqual(
+      (await currentWriter.list()).map((item) => item.masterchainAnchor.seqno),
+      [200, 201],
+    );
+    await currentWriter.close();
+    await oldWriter.close();
+  } finally {
+    if (gateClient) {
+      await gateClient.query("SELECT pg_advisory_unlock(hashtextextended($1, 0))", [gateKey]).catch(() => undefined);
+      gateClient.release();
+    }
+    await pool.query(`DROP TRIGGER IF EXISTS ${triggerName} ON stonfi_v1_state_history`).catch(() => undefined);
+    await pool.query(`DROP FUNCTION IF EXISTS ${functionName}()`).catch(() => undefined);
+    await currentLock?.release().catch(() => undefined);
+    await formerLock?.release().catch(() => undefined);
+    await pool.query("DELETE FROM stonfi_v1_state_heads WHERE pool_address = $1", [poolAddress]).catch(() => undefined);
+    await pool.query("DELETE FROM stonfi_v1_state_history WHERE pool_address = $1", [poolAddress]).catch(() => undefined);
+    await pool.query("DELETE FROM stonfi_v1_observer_fences WHERE pool_address = $1", [poolAddress]).catch(() => undefined);
+    await pool.end();
+  }
+});
