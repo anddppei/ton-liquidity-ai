@@ -194,6 +194,9 @@ export function reconcileStonV1WalletBalance(input: {
   const collected = nonNegativeAtomic(input.collectedProtocolFeeRaw, "collectedProtocolFeeRaw");
   const observed = nonNegativeAtomic(input.observedWalletBalanceRaw, "observedWalletBalanceRaw");
   const expected = reserve + collected;
+  if (expected > MAX_RAW_AMOUNT) {
+    throw new RangeError("Expected Jetton wallet balance exceeds the 256-bit raw amount limit");
+  }
   if (observed !== expected) {
     throw new Error(
       `STON.fi V1 wallet balance mismatch: expected reserve + collected protocol fees (${expected}), observed ${observed}, difference ${observed - expected}`,
