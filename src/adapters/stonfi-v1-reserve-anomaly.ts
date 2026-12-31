@@ -2,6 +2,8 @@ import { validateStonV1StateTransition } from "./stonfi-v1-state-sequence.js";
 import type { StonV1VerifiedPoolState } from "./stonfi-v1-pool-state.js";
 
 export interface StonV1ReserveChangeDiagnostic {
+  /** Stable diagnostic identity for this pool and adjacent masterchain seqno pair; not a chain proof. */
+  eventId: string;
   status: "within_threshold" | "threshold_exceeded";
   thresholdBps: number;
   previousSeqno: number;
@@ -45,6 +47,7 @@ export function diagnoseStonV1ReserveChange(input: {
   const exceeds0 = absolute(delta0) * scale > previous0 * threshold;
   const exceeds1 = absolute(delta1) * scale > previous1 * threshold;
   return {
+    eventId: `${input.current.poolAddress}:${transition.previousSeqno}:${transition.currentSeqno}`,
     status: exceeds0 || exceeds1 ? "threshold_exceeded" : "within_threshold",
     thresholdBps: input.maxReserveChangeBps,
     previousSeqno: transition.previousSeqno,
@@ -55,5 +58,50 @@ export function diagnoseStonV1ReserveChange(input: {
     reserve0ChangeBps: Number(absolute(delta0) * scale / previous0),
     reserve1ChangeBps: Number(absolute(delta1) * scale / previous1),
     tradingAction: "none",
+  };
+}
+
+
+export interface StonV1ReserveChangeWindow {
+  diagnostics: StonV1ReserveChangeDiagnostic[];
+  transitionsChecked: number;
+  thresholdExceeded: number;
+  withinThreshold: number;
+  /** Always false: this module only reports diagnostics and never authorizes trading. */
+  tradingAuthorized: false;
+}
+
+/**
+ * Diagnoses every adjacent transition in an oldest-first retained observation
+ * window. The transition validator rejects duplicate, regressed, or identity-
+ * changed observations before a diagnostic can be emitted. Event IDs are
+ * deterministic within a pool/seqno pair and are not proof of chain finality.
+ */
+export function diagnoseStonV1ReserveChangeWindow(input: {
+  states: readonly StonV1VerifiedPoolState[];
+  maxReserveChangeBps: number;
+}): StonV1ReserveChangeWindow {
+  if (!Number.isSafeInteger(input.maxReserveChangeBps)
+    || input.maxReserveChangeBps < 1 || input.maxReserveChangeBps > 10_000) {
+    throw new RangeError("maxReserveChangeBps must be an integer from 1 to 10000");
+  }
+  if (!Array.isArray(input.states)) {
+    throw new TypeError("states must be an oldest-first observation array");
+  }
+  const diagnostics: StonV1ReserveChangeDiagnostic[] = [];
+  for (let index = 1; index < input.states.length; index += 1) {
+    diagnostics.push(diagnoseStonV1ReserveChange({
+      previous: input.states[index - 1]!,
+      current: input.states[index]!,
+      maxReserveChangeBps: input.maxReserveChangeBps,
+    }));
+  }
+  const thresholdExceeded = diagnostics.filter((item) => item.status === "threshold_exceeded").length;
+  return {
+    diagnostics,
+    transitionsChecked: diagnostics.length,
+    thresholdExceeded,
+    withinThreshold: diagnostics.length - thresholdExceeded,
+    tradingAuthorized: false,
   };
 }
