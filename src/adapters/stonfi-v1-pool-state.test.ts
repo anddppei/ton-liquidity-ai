@@ -248,6 +248,12 @@ test("reconciles STON.fi V1 token wallet balance as reserve plus collected proto
     collectedProtocolFeeRaw: "9",
     observedWalletBalanceRaw: "1999999",
   }), /wallet balance mismatch/);
+  const maxRawAmount = ((1n << 256n) - 1n).toString();
+  assert.throws(() => reconcileStonV1WalletBalance({
+    reserveRaw: maxRawAmount,
+    collectedProtocolFeeRaw: "1",
+    observedWalletBalanceRaw: maxRawAmount,
+  }), /Expected Jetton wallet balance exceeds the 256-bit raw amount limit/);
 });
 
 test("blocks an otherwise correctly identified STON.fi V1 pool when wallet accounting does not reconcile", async () => {
