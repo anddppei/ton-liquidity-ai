@@ -64,3 +64,21 @@ test("calculates fee APR only when TVL and 24h volume are aligned", () => {
     valuationObservedAt: "2026-12-27T12:00:00Z", maxTimestampSkewMs: 60_000,
   }), /not time-aligned/);
 });
+
+
+test("bounds observation count and validates canonical source identifiers", () => {
+  assert.throws(() => assessPoolVolumeConsensus([...observations, ...observations, ...observations, ...observations], policy), /Too many volume observations/);
+  assert.throws(() => assessPoolVolumeConsensus(observations, { ...policy, trustedSourceIds: ["a", "a", "b", "c"] }), /unique canonical identifiers/);
+  assert.throws(() => assessPoolVolumeConsensus(observations.map((item, index) => index === 0 ? { ...item, sourceId: " a" } : item), policy), /empty or not trusted/);
+  assert.throws(() => assessPoolVolumeConsensus(observations.map((item, index) => index === 0 ? { ...item, providerGroup: "group-a\\n" } : item), policy), /empty or not trusted/);
+  assert.throws(() => assessPoolVolumeConsensus(observations, { ...policy, maxObservations: 2 }), /policy is invalid/);
+});
+
+test("rejects non-finite volume at the public fee APR calculation boundary", () => {
+  const volume = assessPoolVolumeConsensus(observations, policy);
+  assert.throws(() => estimateFeeAprFromVolume({
+    poolId: "pool-1", volume: { ...volume, volume24hUsd: Number.POSITIVE_INFINITY },
+    tvlUsd: 1_000_000, lpFeeRate: 0.002,
+    valuationObservedAt: "2026-12-27T12:59:00Z", maxTimestampSkewMs: 60_000,
+  }), /window or amount is invalid/);
+});
