@@ -58,8 +58,14 @@ function validateExecutionBlock(value: unknown, label: string): void {
   if (!Number.isSafeInteger(block.seqno) || (block.seqno as number) < 0) {
     fail(`${label} execution block seqno is invalid`);
   }
-  canonicalHash(block.rootHash as string, `${label} execution block root hash`);
-  canonicalHash(block.fileHash as string, `${label} execution block file hash`);
+  if (typeof block.rootHash !== "string") {
+    fail(`${label} execution block root hash is missing`);
+  }
+  if (typeof block.fileHash !== "string") {
+    fail(`${label} execution block file hash is missing`);
+  }
+  canonicalHash(block.rootHash, `${label} execution block root hash`);
+  canonicalHash(block.fileHash, `${label} execution block file hash`);
 }
 
 const MAX_RAW_AMOUNT = (1n << 256n) - 1n;
