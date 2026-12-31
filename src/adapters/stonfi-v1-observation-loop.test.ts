@@ -206,7 +206,8 @@ function previousState(): StonV1VerifiedPoolState {
   };
 }
 
-test("emits a reserve diagnostic only after a matching committed transition", async () => {
+test("emits and persists a reserve diagnostic only after a matching committed transition", async () => {
+  let persistedEventId: string | undefined;
   const result = await observeStonV1PoolOnce({
     ...input,
     provider: makeProvider(),
@@ -219,10 +220,13 @@ test("emits a reserve diagnostic only after a matching committed transition", as
         reserve0DeltaRaw: "900000", reserve1DeltaRaw: "1800000",
         token0Master: "master-0", token1Master: "master-1",
       }),
+      recordReserveDiagnostic: async (diagnostic) => { persistedEventId = diagnostic.eventId; return "inserted"; },
     }),
   });
   assert.equal(result.accepted, true);
   if (!result.accepted) return;
+  assert.equal(result.reserveDiagnosticPersistence, "persisted");
+  assert.equal(persistedEventId, "pool:41:42");
   assert.equal(result.reserveDiagnostic?.status, "threshold_exceeded");
   assert.equal(result.reserveDiagnostic?.eventId, "pool:41:42");
   assert.equal(result.reserveDiagnostic?.tradingAction, "none");
@@ -282,4 +286,42 @@ test("advisory diagnostic failure cannot reverse an already committed observatio
   });
   assert.equal(result.accepted, true);
   if (result.accepted) assert.equal(result.reserveDiagnostic, null);
+});
+
+test("diagnostic persistence failure is visible but does not reject a committed observation", async () => {
+  const result = await observeStonV1PoolOnce({
+    ...input, provider: makeProvider(), reserveChangeThresholdBps: 100,
+    repository: makeRepository({
+      latest: async () => previousState(),
+      append: async () => ({
+        status: "accepted", poolAddress: "pool", source: "https://toncenter.com/api/v2",
+        previousSeqno: 41, currentSeqno: 42, seqnoDelta: 1, elapsedMs: 5000,
+        reserve0DeltaRaw: "900000", reserve1DeltaRaw: "1800000",
+        token0Master: "master-0", token1Master: "master-1",
+      }),
+      recordReserveDiagnostic: async () => { throw new Error("database unavailable"); },
+    }),
+  });
+  assert.equal(result.accepted, true);
+  if (result.accepted) {
+    assert.equal(result.reserveDiagnostic?.eventId, "pool:41:42");
+    assert.equal(result.reserveDiagnosticPersistence, "failed");
+  }
+});
+
+test("reports unsupported diagnostic storage without losing the advisory result", async () => {
+  const result = await observeStonV1PoolOnce({
+    ...input, provider: makeProvider(), reserveChangeThresholdBps: 100,
+    repository: makeRepository({
+      latest: async () => previousState(),
+      append: async () => ({
+        status: "accepted", poolAddress: "pool", source: "https://toncenter.com/api/v2",
+        previousSeqno: 41, currentSeqno: 42, seqnoDelta: 1, elapsedMs: 5000,
+        reserve0DeltaRaw: "900000", reserve1DeltaRaw: "1800000",
+        token0Master: "master-0", token1Master: "master-1",
+      }),
+    }),
+  });
+  assert.equal(result.accepted, true);
+  if (result.accepted) assert.equal(result.reserveDiagnosticPersistence, "not_supported");
 });
