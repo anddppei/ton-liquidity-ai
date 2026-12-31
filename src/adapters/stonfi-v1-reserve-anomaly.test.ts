@@ -29,7 +29,7 @@ test("reports reserve changes with exact basis-point arithmetic without trading 
   const result = diagnoseStonV1ReserveChange({
     previous: state(100, "2026-12-27T13:00:00.000Z", "100000", "200000"),
     current: state(101, "2026-12-27T13:00:05.000Z", "98000", "204000"),
-    maxReserveChangeBps: 300,
+    maxReserveChangeBps: 150,
   });
   assert.equal(result.status, "threshold_exceeded");
   assert.equal(result.reserve0DeltaRaw, "-2000");
