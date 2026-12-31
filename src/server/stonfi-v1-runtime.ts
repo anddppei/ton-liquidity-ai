@@ -184,14 +184,22 @@ export async function initializeStonV1ObservationRuntime(input: {
       supervisor,
       close: () => {
         closePromise ??= (async () => {
-          await supervisor.stop();
-          await repository.close();
+          try {
+            await supervisor.stop();
+          } finally {
+            try {
+              await repository.close();
+            } finally {
+              await runtimeLock.release();
+            }
+          }
         })();
         return closePromise;
       },
     };
   } catch {
     await repository.close().catch(() => undefined);
+    await runtimeLock.release().catch(() => undefined);
     // Do not leak database URLs, API keys, or upstream-controlled messages.
     throw new Error("STON.fi V1 runtime initialization failed; verify the external schema and configuration");
   }
