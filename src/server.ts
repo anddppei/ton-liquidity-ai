@@ -10,6 +10,7 @@ import { readJsonBody, RequestBodyError } from "./server/request-body.js";
 import { assessServerReadiness } from "./server/readiness.js";
 import { initializePersistence, type ClosablePgPoolLike } from "./server/persistence.js";
 import { listenWithCleanup } from "./server/lifecycle.js";
+import { startupFailureCode } from "./server/startup-diagnostics.js";
 
 const port = Number(process.env.PORT ?? 8787);
 if (!Number.isInteger(port) || port < 1 || port > 65_535) throw new Error("PORT must be an integer between 1 and 65535");
@@ -170,7 +171,7 @@ async function startServer(): Promise<void> {
 }
 
 void startServer().catch((error: unknown) => {
-  const message = error instanceof Error ? error.message : "unknown startup error";
-  console.error(`TON Liquidity AI API startup failed: ${message}`);
+  // Upstream errors can echo connection URLs or provider-controlled text. Log only a stable code.
+  console.error(`TON Liquidity AI API startup failed (${startupFailureCode(error)})`);
   process.exitCode = 1;
 });
