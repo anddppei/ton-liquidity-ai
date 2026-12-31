@@ -70,7 +70,28 @@ test("fresh data with gaps is degraded, not silently treated as continuous", asy
   });
   const cycle = await supervisor.runCycle();
   assert.equal(cycle.status, "degraded");
-  assert.equal(cycle.failureCode, "health_check_failed");
+  assert.equal(cycle.failureCode, "health_gaps");
+});
+
+test("maps retained-history health states to distinct sanitized failure codes", async () => {
+  const cases: Array<[StonV1ObservationHealth["status"], string]> = [
+    ["no_data", "health_no_data"],
+    ["stale", "health_stale"],
+    ["fresh_with_gaps", "health_gaps"],
+    ["invalid_data", "health_invalid_data"],
+    ["unavailable", "health_storage_unavailable"],
+  ];
+  for (const [status, expected] of cases) {
+    const supervisor = new StonV1ObservationSupervisor({
+      intervalMs: 1000,
+      now: () => 100,
+      runObservation: async () => accepted,
+      readHealth: async () => health(status),
+    });
+    const cycle = await supervisor.runCycle();
+    assert.equal(cycle.status, "degraded");
+    assert.equal(cycle.failureCode, expected);
+  }
 });
 
 test("health exceptions are sanitized and the next successful cycle clears failure streak", async () => {
