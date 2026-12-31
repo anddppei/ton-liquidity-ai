@@ -21,8 +21,9 @@ function fail(message: string): never {
 function canonicalSource(value: string): string {
   let url: URL;
   try { url = new URL(value); } catch { return fail("source must be a valid HTTPS URL"); }
-  if (url.protocol !== "https:" || !url.hostname || url.username || url.password) {
-    return fail("source must be a credential-free HTTPS URL");
+  if (url.protocol !== "https:" || !url.hostname || url.username || url.password
+    || url.search || url.hash) {
+    return fail("source must be a credential-free HTTPS URL without query or fragment");
   }
   return url.href;
 }
