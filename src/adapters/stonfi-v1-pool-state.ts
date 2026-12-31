@@ -83,8 +83,16 @@ export async function readStonV1PoolState(input: {
     : input.poolAddress;
   const anchor = await provider.getMasterchainAnchor();
   if (!Number.isSafeInteger(anchor.seqno) || anchor.seqno < 0
-    || typeof anchor.rootHash !== "string" || anchor.rootHash.trim() === "") {
+    || typeof anchor.rootHash !== "string") {
     throw new RangeError("Provider returned an invalid masterchain anchor");
+  }
+  const rootHashIsHex = /^[0-9a-fA-F]{64}$/.test(anchor.rootHash);
+  const rootHashBytes = Buffer.from(anchor.rootHash, "base64");
+  const rootHashIsBase64 = /^[A-Za-z0-9+/]{43}=$/.test(anchor.rootHash)
+    && rootHashBytes.length === 32
+    && rootHashBytes.toString("base64") === anchor.rootHash;
+  if (!rootHashIsHex && !rootHashIsBase64) {
+    throw new RangeError("Provider returned a masterchain root hash that does not encode exactly 32 bytes");
   }
   const read = await provider.getPoolData(poolAddress, anchor.seqno);
   if (read.anchor.seqno !== anchor.seqno || read.anchor.rootHash !== anchor.rootHash) {
