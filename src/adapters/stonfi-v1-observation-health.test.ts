@@ -246,3 +246,24 @@ test("fails closed when retained storage returns malformed runtime values", asyn
     assert.equal(result.latestObservedAt, null);
   }
 });
+
+
+test("fails closed when retained history storage rejects its read", async () => {
+  const repositoryWithReadFailure = {
+    append: async () => undefined,
+    latest: async () => undefined,
+    list: async () => { throw new Error("postgres://user:secret@db.example/private"); },
+    close: async () => undefined,
+  } as unknown as StonV1StateRepository;
+
+  const result = await assessStonV1ObservationHealth({
+    repository: repositoryWithReadFailure,
+    nowMs,
+    maxAgeMs: 30_000,
+  });
+  assert.equal(result.status, "invalid_data");
+  assert.equal(result.historySize, 0);
+  assert.equal(result.latestSeqno, null);
+  assert.equal(result.latestObservedAt, null);
+  assert.equal(result.ageMs, null);
+});
