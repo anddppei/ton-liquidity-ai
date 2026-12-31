@@ -214,9 +214,12 @@ export function createTonCenterStonV1ReadProvider(
       }
       const envelope = record(payload, "response");
       if (!response.ok || envelope.ok !== true) {
-        const code = typeof envelope.code === "number" ? envelope.code : response.status;
-        const message = typeof envelope.error === "string" ? envelope.error : "request failed";
-        throw new Error(`TON Center ${path} failed (HTTP ${response.status}, code ${code}): ${message}`);
+        const code = typeof envelope.code === "number" && Number.isSafeInteger(envelope.code)
+          ? envelope.code
+          : response.status;
+        // Upstream error strings may echo request URLs, headers, or credentials.
+        // Keep only numeric status metadata; never persist or surface provider text.
+        throw new Error(`TON Center ${path} failed (HTTP ${response.status}, code ${code})`);
       }
       return record(envelope.result, `${path} result`);
     } catch (error) {
