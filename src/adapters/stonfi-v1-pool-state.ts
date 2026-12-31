@@ -45,6 +45,20 @@ export interface StonV1PoolState {
 
 const MAX_RAW_AMOUNT = (1n << 256n) - 1n;
 
+function canonicalProviderSource(value: string): string {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new RangeError("Provider source must be a valid absolute HTTPS URL");
+  }
+  if (url.protocol !== "https:" || !url.hostname || url.username || url.password
+    || url.search || url.hash) {
+    throw new RangeError("Provider source must be HTTPS without credentials, query, or fragment");
+  }
+  return url.toString().replace(/\\/+$/, "");
+}
+
 function canonicalMasterchainRootHash(value: string): string {
   if (/^[0-9a-fA-F]{64}$/.test(value)) return value.toLowerCase();
   if (!/^[A-Za-z0-9+/]{43}=$/.test(value)) {
@@ -86,7 +100,7 @@ export async function readStonV1PoolState(input: {
   now?: () => number;
 }): Promise<StonV1PoolState> {
   const { provider } = input;
-  if (!provider.source.startsWith("https://")) throw new RangeError("Provider source must use HTTPS");
+  const source = canonicalProviderSource(provider.source);
   if (typeof input.poolAddress !== "string" || input.poolAddress.trim() === "") {
     throw new RangeError("poolAddress must not be empty");
   }
@@ -139,7 +153,7 @@ export async function readStonV1PoolState(input: {
     version: "v1",
     poolAddress,
     observedAt: new Date(nowMs).toISOString(),
-    source: provider.source,
+    source,
     masterchainAnchor: { ...anchor },
     ...(executionBlock ? { executionBlock } : {}),
     ...data,
