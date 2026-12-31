@@ -119,6 +119,18 @@ test("rejects unverified wallet reconciliation and non-monotonic timestamps", ()
   })), /timestamp is not strictly increasing/);
 });
 
+test("rejects provider source URLs with query strings or fragments", () => {
+  for (const source of [
+    "https://toncenter.com/api/v2?api_key=secret",
+    "https://toncenter.com/api/v2#credential-fragment",
+  ]) {
+    assert.throws(
+      () => validateStonV1StateSnapshot(state({ source })),
+      /without query or fragment/,
+    );
+  }
+});
+
 test("normalizes equivalent source URL spelling and rejects malformed timestamps", () => {
   const result = validateStonV1StateTransition(
     state(),
