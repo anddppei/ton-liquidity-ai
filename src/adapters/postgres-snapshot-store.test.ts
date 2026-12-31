@@ -57,3 +57,15 @@ test("rejects invalid PostgreSQL snapshot retention limits", () => {
   assert.throws(() => new PostgresSnapshotAcceptanceStore(pool, 0), /historyLimitPerPool/);
   assert.throws(() => new PostgresSnapshotAcceptanceStore(pool, Number.NaN), /historyLimitPerPool/);
 });
+test("rejects invalid snapshots at the persistence boundary before opening a transaction", async () => {
+  const pool = new FailingRollbackPool();
+  const store = new PostgresSnapshotAcceptanceStore(pool, 2);
+  await assert.rejects(
+    store.accept({ ...candidate, source: "https://provider.example/api?api_key=secret" }, 10),
+    /valid normalized pool snapshot/,
+  );
+  await assert.rejects(
+    store.accept({ ...candidate, tvlUsd: Number.NaN }, 10),
+    /valid normalized pool snapshot/,
+  );
+});
