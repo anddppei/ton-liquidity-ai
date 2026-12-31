@@ -6,6 +6,7 @@ import {
   type StonV1SqlPool,
 } from "./stonfi-v1-state-postgres-repository.js";
 import type { StonV1VerifiedPoolState } from "./stonfi-v1-pool-state.js";
+import type { StonV1ReserveChangeDiagnostic } from "./stonfi-v1-reserve-anomaly.js";
 
 function state(seqno: number, second: number, rootByte: string): StonV1VerifiedPoolState {
   return {
@@ -27,6 +28,7 @@ function state(seqno: number, second: number, rootByte: string): StonV1VerifiedP
 
 class MemoryPgPool implements StonV1SqlPool {
   rows: StonV1VerifiedPoolState[] = [];
+  diagnostics: StonV1ReserveChangeDiagnostic[] = [];
   head: number | undefined;
   failHeadWrite = false;
   failRollback = false;
@@ -36,7 +38,7 @@ class MemoryPgPool implements StonV1SqlPool {
   private lockTail: Promise<void> = Promise.resolve();
 
   async connect(): Promise<StonV1SqlClient> {
-    let backup: { rows: StonV1VerifiedPoolState[]; head: number | undefined } | undefined;
+    let backup: { rows: StonV1VerifiedPoolState[]; diagnostics: StonV1ReserveChangeDiagnostic[]; head: number | undefined } | undefined;
     let unlock: (() => void) | undefined;
     return {
       release: (error?: Error) => {
@@ -45,7 +47,7 @@ class MemoryPgPool implements StonV1SqlPool {
       query: async <T extends Record<string, unknown>>(sql: string, values: unknown[] = []) => {
         if (sql === "BEGIN") {
           this.activeTransactions += 1;
-          backup = { rows: structuredClone(this.rows), head: this.head };
+          backup = { rows: structuredClone(this.rows), diagnostics: structuredClone(this.diagnostics), head: this.head };
           return { rows: [], rowCount: null };
         }
         if (sql === "COMMIT") {
@@ -58,7 +60,7 @@ class MemoryPgPool implements StonV1SqlPool {
         if (sql === "ROLLBACK") {
           if (this.failRollback) throw new Error("simulated rollback failure");
           this.activeTransactions -= 1;
-          if (backup) { this.rows = backup.rows; this.head = backup.head; }
+          if (backup) { this.rows = backup.rows; this.diagnostics = backup.diagnostics; this.head = backup.head; }
           backup = undefined;
           unlock?.();
           unlock = undefined;
@@ -84,6 +86,16 @@ class MemoryPgPool implements StonV1SqlPool {
         if (sql.startsWith("SELECT state FROM stonfi_v1_state_history")) {
           const rows = this.rows.filter((item) => item.poolAddress === values[0]).sort((a, b) => b.masterchainAnchor.seqno - a.masterchainAnchor.seqno);
           return { rows: rows[0] ? [{ state: rows[0] }] as unknown as T[] : [], rowCount: rows.length ? 1 : 0 };
+        }
+        if (sql.startsWith("SELECT diagnostic FROM stonfi_v1_reserve_diagnostics")) {
+          const item = this.diagnostics.find((row) => row.eventId === values[1] && this.rows.some((state) => state.poolAddress === values[0]));
+          return { rows: item ? [{ diagnostic: item }] as unknown as T[] : [], rowCount: item ? 1 : 0 };
+        }
+        if (sql.startsWith("INSERT INTO stonfi_v1_reserve_diagnostics")) {
+          const item = JSON.parse(String(values[5])) as StonV1ReserveChangeDiagnostic;
+          if (this.diagnostics.some((row) => row.eventId === item.eventId)) throw new Error("duplicate diagnostic");
+          this.diagnostics.push(item);
+          return { rows: [], rowCount: 1 };
         }
         if (sql.startsWith("INSERT INTO stonfi_v1_state_history")) {
           const item = JSON.parse(String(values[4])) as StonV1VerifiedPoolState;
@@ -209,5 +221,39 @@ test("evicts a client when rollback fails and transaction state is uncertain", a
   );
   assert.equal(pool.releasedWithError.length, 1);
   assert.match(pool.releasedWithError[0]?.message ?? "", /simulated rollback failure/);
+  await repository.close();
+});
+
+
+test("persists reserve diagnostics idempotently and rejects conflicting event reuse", async () => {
+  const pool = new MemoryPgPool();
+  const repository = new PostgresStonV1StateRepository(pool, { poolAddress: "pool-address" });
+  const diagnostic: StonV1ReserveChangeDiagnostic = {
+    eventId: "pool-address:100:101", status: "threshold_exceeded", thresholdBps: 100,
+    previousSeqno: 100, currentSeqno: 101, elapsedMs: 5000,
+    reserve0DeltaRaw: "-20", reserve1DeltaRaw: "30",
+    reserve0ChangeBps: 200, reserve1ChangeBps: 150, tradingAction: "none",
+  };
+  assert.equal(await repository.recordReserveDiagnostic(diagnostic), "inserted");
+  assert.equal(await repository.recordReserveDiagnostic(structuredClone(diagnostic)), "existing");
+  assert.equal(pool.diagnostics.length, 1);
+  const conflict = { ...diagnostic, reserve0DeltaRaw: "-21" };
+  await assert.rejects(repository.recordReserveDiagnostic(conflict), /conflicting STON.fi V1 reserve diagnostic/);
+  assert.equal(pool.diagnostics.length, 1);
+  await repository.close();
+});
+
+test("rejects malformed or foreign-pool reserve diagnostic before database access", async () => {
+  const pool = new MemoryPgPool();
+  const repository = new PostgresStonV1StateRepository(pool, { poolAddress: "pool-address" });
+  const invalid = {
+    eventId: "other-pool:100:101", status: "threshold_exceeded", thresholdBps: 100,
+    previousSeqno: 100, currentSeqno: 101, elapsedMs: 5000,
+    reserve0DeltaRaw: "-20", reserve1DeltaRaw: "30",
+    reserve0ChangeBps: 200, reserve1ChangeBps: 150, tradingAction: "none",
+  } as StonV1ReserveChangeDiagnostic;
+  await assert.rejects(repository.recordReserveDiagnostic(invalid), /invalid STON.fi V1 reserve diagnostic/);
+  assert.equal(pool.lockAcquisitions, 0);
+  assert.equal(pool.diagnostics.length, 0);
   await repository.close();
 });
