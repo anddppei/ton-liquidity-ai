@@ -475,6 +475,17 @@ test("TON Center provider aborts a stalled request at the configured deadline", 
   assert.equal(aborted, true);
 });
 
+test("TON Center hard deadline rejects fetch implementations that ignore AbortSignal", async () => {
+  const fetchImpl: typeof fetch = async () => new Promise<Response>(() => {
+    // Deliberately never settles and ignores the supplied AbortSignal.
+  });
+  const provider = createTonCenterStonV1ReadProvider({ timeoutMs: 100, fetchImpl });
+  await assert.rejects(
+    provider.getMasterchainAnchor(),
+    /timed out after 100ms/,
+  );
+});
+
 test("TON Center request deadline also covers a stalled response body", async () => {
   let aborted = false;
   const fetchImpl: typeof fetch = async (_input, init) => {
