@@ -431,3 +431,13 @@ This is URL-component hardening, not a guarantee that arbitrary provider URL pat
 Regression tests assert that a credential-bearing source URL and a non-finite TVL are rejected before PostgreSQL transaction work. CI runs `52897470084` (test commit `3eba90f`) and `52897466670` (implementation commit `f1d62b0`) both passed `verify` and `postgres-integration`, including the full test suite, typecheck, backend and Mini App builds, live PostgreSQL integration, and backup/restore verification.
 
 Validation uses the shared ingestion policy and current wall clock; this adapter-level check is defense in depth and does not replace upstream provenance checks or TON cryptographic proof verification.
+
+### Persisted snapshot read validation and PostgreSQL writer race coverage
+
+`PostgresSnapshotAcceptanceStore.listLatest()` now validates each decoded persisted snapshot with the shared `isSnapshot()` policy and checks that its `poolId` matches the joined head row. Corrupt rows, credential-bearing source URLs, invalid values, or mismatched head/history identities fail closed rather than entering dashboard output.
+
+Regression tests cover valid reads, malformed persisted source URLs, and head/history identity mismatch. The real PostgreSQL integration test now races two independent repository instances writing different roots at the same masterchain seqno, asserts exactly one immutable winner and one conflict, and verifies that a lower unseen seqno is rejected as a regression. The existing rollback test was moved to the next seqno so it continues to exercise an actual head-write failure after the race.
+
+CI run `52898047291` and `52898053099` passed both `verify` and `postgres-integration` for read-path validation. CI run `52898303718` passed both jobs after the cross-instance race fixture correction; the real PostgreSQL integration test, typecheck, complete unit suite, backend build, Mini App build, and backup/restore verification all succeeded.
+
+These checks establish transactional consistency for the tested PostgreSQL deployment and code paths. They do not prove TON canonical-chain ancestry, provider honesty, or cryptographic state validity.
