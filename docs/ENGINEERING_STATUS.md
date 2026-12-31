@@ -385,3 +385,7 @@ Hardened persisted-state validation so provider source URLs must be credential-f
 ### TON Center upstream error redaction
 
 The read-only TON Center adapter no longer includes upstream `error` text in thrown exceptions. Provider error strings can echo request URLs, headers, or credentials; exposing only the HTTP status and a safe numeric provider code avoids propagating that untrusted text into logs, diagnostics, or callers. Added a regression test with a simulated credential-bearing URL in the upstream error payload and assertions that neither the secret nor hostname escapes. Commits: `587e5d8` (redaction) and `a35a1f6` (test). CI is pending. This is targeted upstream-body redaction; it does not replace secret-safe logging practices elsewhere in the application.
+
+### Persisted execution-block metadata validation
+
+The immutable STON.fi V1 snapshot validator now validates optional TON execution-block metadata before repository acceptance: workchain must fit signed 32-bit range, shard must be a canonical decimal signed 64-bit integer, seqno must be a non-negative safe integer, and root/file hashes must each encode exactly 32 bytes in canonical hex or base64. This is metadata-shape validation only; it does not prove that the provider's execution block is cryptographically linked to the requested masterchain anchor. Regression coverage includes malformed workchains, shard encodings/ranges, seqnos, hashes, and null metadata. Commits: `d9c1666`, `0d41ec8`, `6260e1e`. CI pending.
