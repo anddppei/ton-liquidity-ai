@@ -210,10 +210,10 @@ export function assertTrustedPoolVolumeProvenance(
     if (!trusted || typeof trusted !== "object"
       || typeof trusted.sourceId !== "string" || !trusted.sourceId.trim()
       || trusted.sourceId !== trusted.sourceId.trim() || trusted.sourceId.length > 128
-      || /[\\u0000-\\u001f\\u007f]/.test(trusted.sourceId)
+      || /[\u0000-\u001f\u007f]/.test(trusted.sourceId)
       || typeof trusted.providerGroup !== "string" || !trusted.providerGroup.trim()
       || trusted.providerGroup !== trusted.providerGroup.trim() || trusted.providerGroup.length > 128
-      || /[\\u0000-\\u001f\\u007f]/.test(trusted.providerGroup)
+      || /[\u0000-\u001f\u007f]/.test(trusted.providerGroup)
       || registry.has(trusted.sourceId)) {
       throw new RangeError("Trusted source registry must contain unique canonical source mappings");
     }
