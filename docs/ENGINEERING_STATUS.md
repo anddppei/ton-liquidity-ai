@@ -450,3 +450,10 @@ The STON.fi V1 observation-health assessor now validates every retained observat
 Regression tests cover corrupted wallet balances, token-master substitution, and token-wallet substitution. CI run `52898701906` is validating the implementation and test commits; final job results are pending at the time of this documentation update.
 
 This is validation of stored provider-reported observations and internal accounting consistency. It does not independently verify TON state proofs, canonical-chain ancestry, provider honesty, or trading profitability. Trading execution remains disabled.
+
+
+## Exact STON.fi V1 reserve-change diagnostics
+
+Added `src/adapters/stonfi-v1-reserve-anomaly.ts` with focused tests. It compares two structurally verified, consecutive V1 observations and calculates absolute reserve changes in basis points using `BigInt` atomic arithmetic. The alert threshold is explicit caller policy (1–10,000 bps); equality does not trigger an alert, and percentage output is floored for display while threshold comparison remains exact.
+
+A threshold breach is diagnostic only: a large reserve move may represent a legitimate swap, liquidity addition/removal, or other on-chain activity. The result always carries `tradingAction: none`; it does not mark the snapshot invalid, infer market manipulation, or authorize ENTER/EXIT. It is not yet wired to live ingestion, dashboard alerts, or cross-provider quote validation.
