@@ -74,10 +74,9 @@ export function readStonV1RuntimeConfig(env: StonV1RuntimeEnvironment): StonV1Ru
 export async function acquireStonV1RuntimeLock(
   pool: StonV1SqlPool,
   poolAddress: string,
-): Promise<{ assertHeld(): Promise<void>; release(): Promise<void> }> {
+): Promise<{ fencingToken: string; assertHeld(): Promise<void>; release(): Promise<void> }> {
   const client = await pool.connect();
-  let acquired = false;
-  let backendPid: number | undefined;
+  let backendPid: number;
   try {
     const result = await client.query<{ acquired: boolean; backend_pid: number }>(
       "SELECT pg_try_advisory_lock(hashtextextended($1, 0)) AS acquired, pg_backend_pid() AS backend_pid",
@@ -89,27 +88,46 @@ export async function acquireStonV1RuntimeLock(
       || (result.rows[0]?.backend_pid ?? 0) <= 0) {
       throw new Error("invalid advisory lock response");
     }
-    acquired = result.rows[0].acquired;
     backendPid = result.rows[0].backend_pid;
-    if (!acquired) {
+    if (!result.rows[0].acquired) {
       client.release();
       throw new Error("STON.fi V1 observer is already active for this pool");
     }
   } catch (error) {
-    if (!acquired) {
-      // If the contention branch already released the client, this release is
-      // harmless for node-postgres clients only when avoided explicitly below.
-      if (!(error instanceof Error && error.message === "STON.fi V1 observer is already active for this pool")) {
-        client.release(error instanceof Error ? error : new Error("advisory lock acquisition failed"));
-      }
+    if (error instanceof Error && error.message === "STON.fi V1 observer is already active for this pool") {
+      throw error;
     }
-    throw error instanceof Error && error.message === "STON.fi V1 observer is already active for this pool"
-      ? error
-      : new Error("STON.fi V1 PostgreSQL observer lock could not be acquired");
+    client.release(error instanceof Error ? error : new Error("advisory lock acquisition failed"));
+    throw new Error("STON.fi V1 PostgreSQL observer lock could not be acquired");
+  }
+
+  let fencingToken: string;
+  try {
+    await client.query("BEGIN");
+    const tokenResult = await client.query<{ fencing_token: string }>(
+      "INSERT INTO stonfi_v1_observer_fences (pool_address, fencing_token) VALUES ($1, 1) " +
+      "ON CONFLICT (pool_address) DO UPDATE SET fencing_token = stonfi_v1_observer_fences.fencing_token + 1, " +
+      "updated_at = clock_timestamp() WHERE stonfi_v1_observer_fences.fencing_token < 9223372036854775807 " +
+      "RETURNING fencing_token::text AS fencing_token",
+      [poolAddress],
+    );
+    if (tokenResult.rows.length !== 1
+      || typeof tokenResult.rows[0]?.fencing_token !== "string"
+      || !/^[1-9][0-9]*$/.test(tokenResult.rows[0].fencing_token)
+      || BigInt(tokenResult.rows[0].fencing_token) > 9_223_372_036_854_775_807n) {
+      throw new Error("invalid fencing token response");
+    }
+    fencingToken = tokenResult.rows[0].fencing_token;
+    await client.query("COMMIT");
+  } catch {
+    try { await client.query("ROLLBACK"); } catch { /* release below discards uncertain sessions */ }
+    client.release(new Error("STON.fi V1 fencing token allocation failed"));
+    throw new Error("STON.fi V1 observer fencing token could not be allocated");
   }
 
   let releasePromise: Promise<void> | undefined;
   return {
+    fencingToken,
     assertHeld: async () => {
       try {
         const result = await client.query<{ backend_pid: number }>(
@@ -134,7 +152,6 @@ export async function acquireStonV1RuntimeLock(
           }
           client.release();
         } catch {
-          // Releasing the session also releases any remaining session locks.
           client.release(new Error("STON.fi V1 advisory lock release failed"));
           throw new Error("STON.fi V1 PostgreSQL observer lock release failed");
         }
@@ -170,6 +187,7 @@ export async function initializeStonV1ObservationRuntime(input: {
     const stateRepository = new PostgresStonV1StateRepository(input.pool, {
       poolAddress: normalizedPoolAddress,
       historyLimit: config.historyLimit,
+      fencingToken: runtimeLock.fencingToken,
     });
     repository = stateRepository;
     // Read probes verify that all required tables exist without applying DDL.
