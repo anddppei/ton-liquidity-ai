@@ -94,3 +94,50 @@ test("reports one-sided reserve shocks without misclassifying the other reserve"
   assert.equal(result.reserve0ChangeBps, 0);
   assert.equal(result.reserve1ChangeBps, 1000);
 });
+
+test("diagnoses every adjacent transition in a retained window with stable event IDs", () => {
+  const first = state(100, "2026-12-27T13:00:00.000Z", "100000", "200000");
+  const second = state(101, "2026-12-27T13:00:05.000Z", "98000", "200000");
+  const third = state(102, "2026-12-27T13:00:10.000Z", "98000", "190000");
+  const result = diagnoseStonV1ReserveChangeWindow({
+    states: [first, second, third],
+    maxReserveChangeBps: 150,
+  });
+  assert.equal(result.transitionsChecked, 2);
+  assert.equal(result.thresholdExceeded, 2);
+  assert.equal(result.withinThreshold, 0);
+  assert.equal(result.tradingAuthorized, false);
+  assert.equal(result.diagnostics[0]?.eventId, "pool-address:100:101");
+  assert.equal(result.diagnostics[1]?.eventId, "pool-address:101:102");
+  const repeated = diagnoseStonV1ReserveChangeWindow({
+    states: [first, second, third],
+    maxReserveChangeBps: 150,
+  });
+  assert.deepEqual(repeated.diagnostics.map((item) => item.eventId),
+    result.diagnostics.map((item) => item.eventId));
+});
+
+test("returns an empty diagnostic window for zero or one observation", () => {
+  assert.deepEqual(diagnoseStonV1ReserveChangeWindow({
+    states: [], maxReserveChangeBps: 100,
+  }), { diagnostics: [], transitionsChecked: 0, thresholdExceeded: 0, withinThreshold: 0, tradingAuthorized: false });
+  assert.equal(diagnoseStonV1ReserveChangeWindow({
+    states: [state(100, "2026-12-27T13:00:00.000Z", "100000", "200000")],
+    maxReserveChangeBps: 100,
+  }).transitionsChecked, 0);
+});
+
+test("rejects duplicate or regressed observations instead of emitting duplicate events", () => {
+  const first = state(100, "2026-12-27T13:00:00.000Z", "100000", "200000");
+  const duplicate = state(100, "2026-12-27T13:00:05.000Z", "100000", "200000");
+  assert.throws(() => diagnoseStonV1ReserveChangeWindow({
+    states: [first, duplicate], maxReserveChangeBps: 100,
+  }));
+  assert.throws(() => diagnoseStonV1ReserveChangeWindow({
+    states: [duplicate, first], maxReserveChangeBps: 100,
+  }));
+});
+
+test("validates threshold even when the retained window has no transitions", () => {
+  assert.throws(() => diagnoseStonV1ReserveChangeWindow({ states: [], maxReserveChangeBps: 0 }));
+});
