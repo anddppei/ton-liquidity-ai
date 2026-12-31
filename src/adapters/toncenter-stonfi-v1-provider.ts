@@ -148,7 +148,7 @@ export function createTonCenterStonV1ReadProvider(
   if (options.apiKey !== undefined && options.apiKey.trim().length === 0) {
     throw new RangeError("apiKey must not be empty when provided");
   }
-  if (options.apiKey !== undefined && /[\\u0000-\\u001f\\u007f]/.test(options.apiKey)) {
+  if (options.apiKey !== undefined && /[\u0000-\u001f\u007f]/.test(options.apiKey)) {
     throw new RangeError("apiKey must not contain control characters");
   }
   const maxResponseBytes = options.maxResponseBytes ?? 1_048_576;
