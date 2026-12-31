@@ -441,3 +441,12 @@ Regression tests cover valid reads, malformed persisted source URLs, and head/hi
 CI run `52898047291` and `52898053099` passed both `verify` and `postgres-integration` for read-path validation. CI run `52898303718` passed both jobs after the cross-instance race fixture correction; the real PostgreSQL integration test, typecheck, complete unit suite, backend build, Mini App build, and backup/restore verification all succeeded.
 
 These checks establish transactional consistency for the tested PostgreSQL deployment and code paths. They do not prove TON canonical-chain ancestry, provider honesty, or cryptographic state validity.
+
+
+### Full retained-window state validation in observation health
+
+The STON.fi V1 observation-health assessor now validates every retained observation with the canonical state-snapshot validator and validates each adjacent pair with the canonical transition validator. Health classification therefore rechecks raw reserve and fee bounds, LP fee-rate consistency, wallet ownership and balance reconciliation, masterchain root encoding, execution-block metadata shape, and stable pool/token-wallet/token-master identity across the retained window. Corrupted snapshots or identity drift return `invalid_data` and cannot be classified as fresh.
+
+Regression tests cover corrupted wallet balances, token-master substitution, and token-wallet substitution. CI run `52898701906` is validating the implementation and test commits; final job results are pending at the time of this documentation update.
+
+This is validation of stored provider-reported observations and internal accounting consistency. It does not independently verify TON state proofs, canonical-chain ancestry, provider honesty, or trading profitability. Trading execution remains disabled.
