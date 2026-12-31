@@ -75,16 +75,21 @@ export async function observeStonV1PoolOnce(input: {
 
   try {
     const transition = await input.repository.append(state);
-    const reserveDiagnostic = transition !== undefined
-      && latest !== undefined
+    let reserveDiagnostic: StonV1ReserveChangeDiagnostic | null = null;
+    if (transition !== undefined && latest !== undefined
       && latest.masterchainAnchor.seqno === transition.previousSeqno
-      && input.reserveChangeThresholdBps !== undefined
-      ? diagnoseStonV1ReserveChange({
+      && input.reserveChangeThresholdBps !== undefined) {
+      try {
+        reserveDiagnostic = diagnoseStonV1ReserveChange({
           previous: latest,
           current: state,
           maxReserveChangeBps: input.reserveChangeThresholdBps,
-        })
-      : null;
+        });
+      } catch {
+        // Diagnostics are advisory: they must never turn a committed append into a reported write failure.
+        reserveDiagnostic = null;
+      }
+    }
     return {
       accepted: true,
       transition,
