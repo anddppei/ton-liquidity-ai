@@ -24,6 +24,7 @@ export interface PoolVolumePolicy {
   maxFutureSkewMs?: number;
   windowToleranceMs?: number;
   minIndependentSources?: number;
+  maxObservations?: number;
   maxDeviationFraction: number;
 }
 
@@ -69,7 +70,9 @@ export function assessPoolVolumeConsensus(
   if (!Array.isArray(observations) || !Array.isArray(policy.trustedSourceIds)) {
     throw new RangeError("Volume observations and trusted source IDs must be arrays");
   }
-  if (!policy.expectedPoolId.trim() || !["stonfi", "dedust", "tonco"].includes(policy.expectedDex)) {
+  if (typeof policy.expectedPoolId !== "string" || !policy.expectedPoolId.trim()
+    || policy.expectedPoolId !== policy.expectedPoolId.trim() || /[\\u0000-\\u001f\\u007f]/.test(policy.expectedPoolId)
+    || !["stonfi", "dedust", "tonco"].includes(policy.expectedDex)) {
     throw new RangeError("Expected pool identity is invalid");
   }
   if (!Number.isFinite(policy.nowMs) || !Number.isSafeInteger(policy.maxObservationAgeMs)
@@ -77,22 +80,38 @@ export function assessPoolVolumeConsensus(
   const futureSkew = policy.maxFutureSkewMs ?? 5_000;
   const windowTolerance = policy.windowToleranceMs ?? 60_000;
   const minSources = policy.minIndependentSources ?? 3;
+  const maxObservations = policy.maxObservations ?? 10;
   if (!Number.isSafeInteger(futureSkew) || futureSkew < 0
     || !Number.isSafeInteger(windowTolerance) || windowTolerance < 0
     || !Number.isSafeInteger(minSources) || minSources < 2
+    || !Number.isSafeInteger(maxObservations) || maxObservations < minSources || maxObservations > 50
     || !Number.isFinite(policy.maxDeviationFraction) || policy.maxDeviationFraction < 0
     || policy.maxDeviationFraction >= 1) throw new RangeError("Volume consensus policy is invalid");
+  if (policy.trustedSourceIds.some((id) => typeof id !== "string" || !id.trim()
+    || id !== id.trim() || id.length > 128 || /[\\u0000-\\u001f\\u007f]/.test(id))
+    || new Set(policy.trustedSourceIds).size !== policy.trustedSourceIds.length) {
+    throw new RangeError("Trusted source IDs must be unique canonical identifiers");
+  }
   if (observations.length < minSources) {
     throw new Error(`Insufficient independent volume sources: need at least ${minSources}`);
+  }
+  if (observations.length > maxObservations) {
+    throw new RangeError(`Too many volume observations: maximum is ${maxObservations}`);
   }
 
   const sourceIds = new Set<string>();
   const groups = new Set<string>();
   const normalized = observations.map((item) => {
+    if (!item || typeof item !== "object") throw new RangeError("Volume observation must be an object");
     if (item.poolId !== policy.expectedPoolId || item.dex !== policy.expectedDex) {
       throw new Error("Volume observation pool identity does not match expected pool");
     }
-    if (!item.sourceId.trim() || !item.providerGroup.trim()
+    if (typeof item.sourceId !== "string" || typeof item.providerGroup !== "string"
+      || !item.sourceId.trim() || !item.providerGroup.trim()
+      || item.sourceId !== item.sourceId.trim() || item.providerGroup !== item.providerGroup.trim()
+      || item.sourceId.length > 128 || item.providerGroup.length > 128
+      || /[\\u0000-\\u001f\\u007f]/.test(item.sourceId)
+      || /[\\u0000-\\u001f\\u007f]/.test(item.providerGroup)
       || !policy.trustedSourceIds.includes(item.sourceId)) {
       throw new Error("Volume source is empty or not trusted");
     }
@@ -196,7 +215,8 @@ export function estimateFeeAprFromVolume(input: {
   if (Math.abs(valuationTime - volumeEnd) > input.maxTimestampSkewMs) {
     throw new Error("TVL valuation and 24-hour volume window are not time-aligned");
   }
-  if (volumeEnd <= volumeStart || input.volume.volume24hUsd < 0) {
+  if (volumeEnd <= volumeStart || !Number.isFinite(input.volume.volume24hUsd)
+    || input.volume.volume24hUsd < 0) {
     throw new Error("Volume consensus window or amount is invalid");
   }
   const annualizedFeeRevenueUsd = input.volume.volume24hUsd * input.lpFeeRate * 365;
