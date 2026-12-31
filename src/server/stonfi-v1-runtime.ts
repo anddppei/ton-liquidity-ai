@@ -20,7 +20,8 @@ export interface StonV1RuntimeConfig {
 export type StonV1RuntimeEnvironment = Record<string, string | undefined>;
 
 function boundedInteger(value: string | undefined, fallback: number, name: string, min: number, max: number): number {
-  if (value === undefined || value === "") return fallback;
+  if (value === undefined) return fallback;
+  if (value === "") throw new RangeError(`${name} must not be empty`);
   if (!/^[1-9][0-9]*$/.test(value)) throw new RangeError(`${name} must be a positive integer`);
   const parsed = Number(value);
   if (!Number.isSafeInteger(parsed) || parsed < min || parsed > max) {
@@ -63,11 +64,6 @@ export function readStonV1RuntimeConfig(env: StonV1RuntimeEnvironment): StonV1Ru
     ...(env.TONCENTER_BASE_URL !== undefined ? { tonCenterBaseUrl: env.TONCENTER_BASE_URL } : {}),
     ...(tonCenterApiKey !== undefined ? { tonCenterApiKey } : {}),
   };
-}
-
-export interface StonV1ObservationRuntime {
-  readonly diagnostics: ReturnType<StonV1ObservationSupervisor["diagnostics"]["valueOf"]>;
-  close(): Promise<void>;
 }
 
 /**
