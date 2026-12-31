@@ -188,6 +188,7 @@ export async function initializeStonV1ObservationRuntime(input: {
       poolAddress: normalizedPoolAddress,
       historyLimit: config.historyLimit,
       fencingToken: runtimeLock.fencingToken,
+      requireFencingToken: true,
     });
     repository = stateRepository;
     // Read probes verify that all required tables exist without applying DDL.
