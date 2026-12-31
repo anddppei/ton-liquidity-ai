@@ -39,7 +39,9 @@ function isSafeHttpsSource(value: unknown): boolean {
     return url.protocol === "https:"
       && Boolean(url.hostname)
       && !url.username
-      && !url.password;
+      && !url.password
+      && !url.search
+      && !url.hash;
   } catch {
     return false;
   }
