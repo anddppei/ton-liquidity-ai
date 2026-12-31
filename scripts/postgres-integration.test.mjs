@@ -143,16 +143,16 @@ test("PostgreSQL adapter integration: locking, idempotency, rollback and restart
       "ON CONFLICT (pool_address) DO UPDATE SET fencing_token = 11, updated_at = clock_timestamp()",
       [poolAddress],
     );
-    await formerObserver.append(state(103, 5, "g"));
+    await formerObserver.append(state(103, 5, "9"));
     await pool.query(
       "UPDATE stonfi_v1_observer_fences SET fencing_token = 12, updated_at = clock_timestamp() WHERE pool_address = $1",
       [poolAddress],
     );
     await assert.rejects(
-      formerObserver.append(state(104, 6, "h")),
+      formerObserver.append(state(104, 6, "8")),
       /fencing token is stale or unavailable/,
     );
-    await currentObserver.append(state(104, 6, "h"));
+    await currentObserver.append(state(104, 6, "8"));
     assert.deepEqual(
       (await currentObserver.list()).map((item) => item.masterchainAnchor.seqno),
       [103, 104],
