@@ -199,8 +199,22 @@ export function estimateFeeAprFromVolume(input: {
   valuationObservedAt: string;
   maxTimestampSkewMs: number;
 }): FeeAprScreening {
-  if (input.volume.status !== "ready" || input.volume.poolId !== input.poolId) {
-    throw new Error("Volume consensus must be ready for the exact pool");
+  if (!input || typeof input !== "object" || !input.volume || typeof input.volume !== "object"
+    || typeof input.poolId !== "string" || !input.poolId.trim()
+    || input.poolId !== input.poolId.trim() || /[\\u0000-\\u001f\\u007f]/.test(input.poolId)) {
+    throw new RangeError("Fee APR input identity or volume consensus is invalid");
+  }
+  const consensus = input.volume;
+  if (consensus.status !== "ready" || consensus.poolId !== input.poolId
+    || !["stonfi", "dedust", "tonco"].includes(consensus.dex)
+    || !Number.isSafeInteger(consensus.sourceCount) || consensus.sourceCount < 2
+    || !Array.isArray(consensus.sourceIds) || consensus.sourceIds.length !== consensus.sourceCount
+    || consensus.sourceIds.some((id) => typeof id !== "string" || !id.trim()
+      || id !== id.trim() || id.length > 128 || /[\\u0000-\\u001f\\u007f]/.test(id))
+    || new Set(consensus.sourceIds).size !== consensus.sourceIds.length
+    || !Number.isFinite(consensus.maxDeviationFraction)
+    || consensus.maxDeviationFraction < 0 || consensus.maxDeviationFraction >= 1) {
+    throw new Error("Volume consensus provenance or integrity is invalid");
   }
   if (!Number.isFinite(input.tvlUsd) || input.tvlUsd <= 0
     || !Number.isFinite(input.lpFeeRate) || input.lpFeeRate < 0 || input.lpFeeRate > 0.1) {
@@ -210,8 +224,25 @@ export function estimateFeeAprFromVolume(input: {
     throw new RangeError("maxTimestampSkewMs must be a non-negative safe integer");
   }
   const valuationTime = parseTime(input.valuationObservedAt, "Valuation observedAt");
-  const volumeStart = parseTime(input.volume.windowStart, "Volume windowStart");
-  const volumeEnd = parseTime(input.volume.windowEnd, "Volume windowEnd");
+  const volumeEnd = parseTime(consensus.windowEnd, "Volume windowEnd");
+  const volumeStart = parseTime(consensus.windowStart, "Volume windowStart");
+  const oldestObserved = parseTime(consensus.oldestObservedAt, "Volume oldestObservedAt");
+  const newestObserved = parseTime(consensus.newestObservedAt, "Volume newestObservedAt");
+  for (const [label, value, parsed] of [
+    ["windowStart", consensus.windowStart, volumeStart],
+    ["windowEnd", consensus.windowEnd, volumeEnd],
+    ["oldestObservedAt", consensus.oldestObservedAt, oldestObserved],
+    ["newestObservedAt", consensus.newestObservedAt, newestObserved],
+  ] as const) {
+    if (new Date(parsed).toISOString() !== value) {
+      throw new RangeError(`Volume consensus ${label} must use canonical UTC ISO format`);
+    }
+  }
+  if (volumeEnd <= volumeStart || Math.abs((volumeEnd - volumeStart) - 86_400_000) > 60_000
+    || oldestObserved > newestObserved || newestObserved > valuationTime + input.maxTimestampSkewMs
+    || oldestObserved < volumeEnd - 60_000 || newestObserved < volumeEnd - 60_000) {
+    throw new Error("Volume consensus observation window or timestamps are invalid");
+  }
   if (Math.abs(valuationTime - volumeEnd) > input.maxTimestampSkewMs) {
     throw new Error("TVL valuation and 24-hour volume window are not time-aligned");
   }
