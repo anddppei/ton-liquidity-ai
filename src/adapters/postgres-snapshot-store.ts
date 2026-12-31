@@ -16,7 +16,7 @@ export interface PgPoolLike {
 }
 interface HeadRow { observed_at: Date | string }
 interface CountRow { count: string }
-interface SnapshotRow { snapshot: PoolSnapshot }
+interface SnapshotRow { pool_id: string; snapshot: PoolSnapshot }
 
 /**
  * Transactional acceptance store. Database schema: docs/postgres-snapshot-schema.sql.
@@ -47,15 +47,17 @@ export class PostgresSnapshotAcceptanceStore implements SnapshotAcceptanceStore 
   /** Current accepted snapshot per pool, ordered by pool ID for stable dashboards. */
   async listLatest(): Promise<PoolSnapshot[]> {
     const result = await this.pool.query<SnapshotRow>(
-      `SELECT history.snapshot
+      `SELECT head.pool_id, history.snapshot
        FROM pool_snapshot_heads AS head
        JOIN pool_snapshot_history AS history
          ON history.pool_id = head.pool_id AND history.observed_at = head.observed_at
        ORDER BY head.pool_id`,
     );
-    return result.rows.map(({ snapshot }) => {
-      if (!snapshot || typeof snapshot !== "object" || Array.isArray(snapshot)) {
-        throw new Error("PostgreSQL returned an invalid persisted pool snapshot");
+    return result.rows.map(({ pool_id, snapshot }) => {
+      if (!snapshot || typeof snapshot !== "object" || Array.isArray(snapshot)
+        || !isSnapshot(snapshot) || snapshot.poolId !== pool_id) {
+        // Treat database corruption or an inconsistent head/history join as a hard failure.
+        throw new Error("PostgreSQL returned an invalid or mismatched persisted pool snapshot");
       }
       return { ...snapshot };
     });
