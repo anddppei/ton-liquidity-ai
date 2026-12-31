@@ -103,11 +103,27 @@ test("rejects malformed reserves and fee components outside the documented divid
   await assert.rejects(readStonV1PoolState({ provider: invalidFee, poolAddress: "pool" }), /exceeds the 10,000 fee divider/);
 });
 
-test("rejects non-HTTPS sources and identical token wallet addresses", async () => {
-  await assert.rejects(readStonV1PoolState({
-    provider: makeProvider({ source: "http://example.com" }),
+test("rejects unsafe provider source URLs before persisting their provenance", async () => {
+  for (const source of [
+    "http://example.com",
+    "https://user:password@example.com/api",
+    "https://example.com/api?api_key=secret",
+    "https://example.com/api#credential-fragment",
+  ]) {
+    await assert.rejects(
+      readStonV1PoolState({ provider: makeProvider({ source }), poolAddress: "pool" }),
+      /Provider source must be HTTPS without credentials, query, or fragment/,
+      `unsafe provider source must be rejected: ${source}`,
+    );
+  }
+  const canonical = await readStonV1PoolState({
+    provider: makeProvider({ source: "https://example.com/api/../api/" }),
     poolAddress: "pool",
-  }), /HTTPS/);
+  });
+  assert.equal(canonical.source, "https://example.com/api");
+});
+
+test("rejects identical token wallet addresses", async () => {
   const sameToken = makeProvider({
     getPoolData: async (_pool, seqno) => ({
       anchor: { ...anchor, seqno },
