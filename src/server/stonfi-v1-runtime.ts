@@ -167,14 +167,15 @@ export async function initializeStonV1ObservationRuntime(input: {
   const runtimeLock = await acquireStonV1RuntimeLock(input.pool, normalizedPoolAddress);
   let repository: PostgresStonV1StateRepository | undefined;
   try {
-    repository = new PostgresStonV1StateRepository(input.pool, {
+    const stateRepository = new PostgresStonV1StateRepository(input.pool, {
       poolAddress: normalizedPoolAddress,
       historyLimit: config.historyLimit,
     });
+    repository = stateRepository;
     // Read probes verify that all required tables exist without applying DDL.
-    await Promise.all([repository.latest(), repository.list(), repository.listReserveDiagnostics(1)]);
+    await Promise.all([stateRepository.latest(), stateRepository.list(), stateRepository.listReserveDiagnostics(1)]);
     if (config.reserveChangeThresholdBps !== undefined) {
-      await repository.reconcileReserveDiagnostics(config.reserveChangeThresholdBps);
+      await stateRepository.reconcileReserveDiagnostics(config.reserveChangeThresholdBps);
     }
     const supervisor = new StonV1ObservationSupervisor({
       intervalMs: config.intervalMs,
