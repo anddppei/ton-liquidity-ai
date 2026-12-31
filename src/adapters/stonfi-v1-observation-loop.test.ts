@@ -265,3 +265,21 @@ test("rejects an invalid reserve diagnostic threshold before reading or writing"
   assert.equal(providerCalls, 0);
   assert.equal(appendCalls, 0);
 });
+
+test("advisory diagnostic failure cannot reverse an already committed observation", async () => {
+  const invalidHead = { ...previousState(), reserve0Raw: "0" } as StonV1VerifiedPoolState;
+  const result = await observeStonV1PoolOnce({
+    ...input, provider: makeProvider(), reserveChangeThresholdBps: 100,
+    repository: makeRepository({
+      latest: async () => invalidHead,
+      append: async () => ({
+        status: "accepted", poolAddress: "pool", source: "https://toncenter.com/api/v2",
+        previousSeqno: 41, currentSeqno: 42, seqnoDelta: 1, elapsedMs: 5000,
+        reserve0DeltaRaw: "900000", reserve1DeltaRaw: "1800000",
+        token0Master: "master-0", token1Master: "master-1",
+      }),
+    }),
+  });
+  assert.equal(result.accepted, true);
+  if (result.accepted) assert.equal(result.reserveDiagnostic, null);
+});
