@@ -21,4 +21,6 @@ test("STON.fi PostgreSQL schema matches the runtime adapter table and column con
   assert.ok(schema.includes("PRIMARY KEY (pool_address, event_id)"));
   assert.ok(schema.includes("UNIQUE (pool_address, previous_seqno, current_seqno)"));
   assert.ok(adapter.includes("stonfi_v1_reserve_diagnostics"));
+  assert.match(schema, /recorded_at timestamptz/);
+  assert.match(adapter, /current_seqno, recorded_at, status, diagnostic/);
 });
